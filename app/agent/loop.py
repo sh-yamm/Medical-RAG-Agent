@@ -11,6 +11,8 @@ from app.ingest.chunker import estimate_tokens
 from app.retrieval.retriever import ScoredChunk
 from app.schemas import LLMAnswer, ToolCallRecord
 
+TRUNCATED_NUDGE = ("Your previous reply was cut off by the token limit before any JSON was produced. "
+                   "Do not think at length. Reply now with ONLY the final JSON object.")
 FINAL_TURN_NUDGE = ("Tool budget exhausted. Using only the context and tool results above, "
                     "return your final JSON object now.")
 
@@ -55,8 +57,12 @@ def run_agent(client: ChatClient, tools: ToolRegistry, system_prompt: str, conte
         {"role": "user", "content": f"CONTEXT:\n{context}\n\nQUESTION: {question}"},
     ]
 
-    def call(with_tools: bool):
-        r = client.chat(messages, tools=TOOL_SPECS if with_tools else None, max_tokens=settings.llm_max_tokens)
+    last_finish = {"reason": "stop"}
+
+    def call(with_tools: bool, reasoning: bool = True):
+        r = client.chat(messages, tools=TOOL_SPECS if with_tools else None, max_tokens=settings.llm_max_tokens,
+                        reasoning=reasoning)
+        last_finish["reason"] = r.finish_reason
         res.usage = res.usage + r.usage
         res.model = r.model
         res.fallback_used = res.fallback_used or r.fallback_used
@@ -95,9 +101,14 @@ def run_agent(client: ChatClient, tools: ToolRegistry, system_prompt: str, conte
                     res.error = "output_unparseable"
                     break
                 res.repair_attempts += 1
-                messages.append({"role": "assistant", "content": final})
-                messages.append(repair_message(e))
-                final = call(with_tools=False).content or ""
+                if last_finish["reason"] == "length" and not final.strip():
+                    # reasoning ate the whole budget: ask again with thinking switched off
+                    messages.append({"role": "user", "content": TRUNCATED_NUDGE})
+                else:
+                    messages.append({"role": "assistant", "content": final})
+                    messages.append(repair_message(e))
+                # repairs are formatting work: no tools, no long reasoning
+                final = call(with_tools=False, reasoning=False).content or ""
     except LLMUnavailable:
         res.error = "llm_unavailable"
     res.latency_ms = int((time.perf_counter() - t0) * 1000)

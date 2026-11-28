@@ -77,3 +77,19 @@ def test_load_prompt_versions():
 
     v1, v2 = load_prompt(S.prompts_dir, "v1"), load_prompt(S.prompts_dir, "v2")
     assert v1 != v2 and "JSON" in v1 and "lookup_icd10_hcc" in v2
+
+
+def test_truncated_reply_retries_without_reasoning():
+    # regression (eval e05): reasoning consumed the whole token budget -> empty content, finish_reason=length
+    res, client = run([reply("", finish_reason="length"), reply(GOOD)])
+    assert res.answer is not None and res.repair_attempts == 1
+    assert client.calls[1]["reasoning"] is False
+    assert "token limit" in client.calls[1]["messages"][-1]["content"]
+
+
+def test_judge_gets_enough_tokens_for_reasoning():
+    from eval.judge import JUDGE_MAX_TOKENS, judge_faithfulness
+
+    client = ScriptedChatClient([reply('{"score": 5, "rationale": "ok"}')])
+    out = judge_faithfulness(client, "judge", "CHF [C1]", [("C1", "CHF stable")])
+    assert out["score"] == 5 and client.calls[0]["max_tokens"] == JUDGE_MAX_TOKENS >= 3000

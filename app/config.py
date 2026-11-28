@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     llm_timeout_s: float = 90.0
     llm_max_retries: int = 3
     requests_per_minute: int = 30
-    llm_max_tokens: int = 2500
+    llm_max_tokens: int = 4000  # reasoning tokens count against this budget
 
     # --- fault injection (demo of failure handling) ---
     fault_tool_timeout: bool = False

@@ -5,6 +5,9 @@ import json
 from app.agent.llm_client import ChatClient
 from app.agent.parser import extract_json_object, strip_reasoning
 
+# Reasoning models spend most of the budget thinking (measured: 799 of 800 tokens), so leave plenty of room.
+JUDGE_MAX_TOKENS = 3000
+
 JUDGE_PROMPT = """You are grading a medical chart-review answer for FAITHFULNESS to its sources.
 Score 1-5:
 5 = every claim is directly supported by the cited source text
@@ -21,7 +24,7 @@ def judge_faithfulness(client: ChatClient, judge_model: str, answer: str, source
     try:
         r = client.chat([{"role": "system", "content": JUDGE_PROMPT},
                          {"role": "user", "content": f"SOURCES:\n{src}\n\nANSWER:\n{answer}"}],
-                        model=judge_model, max_tokens=800)
+                        model=judge_model, max_tokens=JUDGE_MAX_TOKENS)
         data = json.loads(extract_json_object(strip_reasoning(r.content)) or "{}")
         score = int(data["score"])
         return {"score": score if 1 <= score <= 5 else None, "rationale": str(data.get("rationale", ""))[:300]}

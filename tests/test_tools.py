@@ -62,3 +62,9 @@ def test_tool_timeout_fault():
 def test_codes_returned():
     _, r1 = reg().run("lookup_icd10_hcc", '{"term": "copd"}')
     assert "J44.9" in codes_returned([r1])
+
+
+def test_lookup_ignores_punctuation():
+    # regression: model passed the documented phrase with commas and only got F32.9
+    result, _ = reg().run("lookup_icd10_hcc", '{"term": "major depressive disorder, recurrent, moderate"}')
+    assert result["matches"][0]["icd10"] == "F33.1"

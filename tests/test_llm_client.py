@@ -75,3 +75,25 @@ def test_explicit_model_has_no_fallback():
 
 def test_usage_add():
     assert Usage(1, 2, 3) + Usage(1, 1, 1) == Usage(2, 3, 4)
+
+
+class RecordingCompletions:
+    def __init__(self, finish="stop"):
+        self.kwargs, self.finish = [], finish
+
+    def create(self, **kw):
+        self.kwargs.append(kw)
+        c = _completion()
+        c.choices[0].finish_reason = self.finish
+        return c
+
+
+def test_reasoning_off_sends_enable_thinking_false_and_reports_finish():
+    c = NvidiaChatClient(S)
+    rec = RecordingCompletions(finish="length")
+    c.client = SimpleNamespace(chat=SimpleNamespace(completions=rec))
+    r = c.chat([{"role": "user", "content": "hi"}], reasoning=False)
+    assert rec.kwargs[0]["extra_body"] == {"chat_template_kwargs": {"enable_thinking": False}}
+    assert r.finish_reason == "length"
+    c.chat([{"role": "user", "content": "hi"}])
+    assert "extra_body" not in rec.kwargs[1]

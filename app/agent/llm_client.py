@@ -44,6 +44,7 @@ class ChatResult:
     model: str = ""
     latency_ms: int = 0
     fallback_used: bool = False
+    finish_reason: str = "stop"  # "length" = token budget exhausted (often entirely by reasoning tokens)
 
 
 class LLMUnavailable(Exception):
@@ -52,7 +53,7 @@ class LLMUnavailable(Exception):
 
 class ChatClient(Protocol):
     def chat(self, messages: list[dict], tools: list[dict] | None = None, model: str | None = None,
-             temperature: float = 0.0, max_tokens: int = 1500) -> ChatResult: ...
+             temperature: float = 0.0, max_tokens: int = 1500, reasoning: bool = True) -> ChatResult: ...
 
 
 class _TokenBucket:
@@ -82,10 +83,12 @@ class NvidiaChatClient:
                              timeout=settings.llm_timeout_s, max_retries=0)
         self.bucket = _TokenBucket(settings.requests_per_minute)
 
-    def _once(self, model: str, messages, tools, temperature, max_tokens) -> ChatResult:
+    def _once(self, model: str, messages, tools, temperature, max_tokens, reasoning) -> ChatResult:
         kwargs = dict(model=model, messages=messages, temperature=temperature, max_tokens=max_tokens)
         if tools:
             kwargs.update(tools=tools, tool_choice="auto")
+        if not reasoning:  # Nemotron chat-template switch: answer directly, no thinking tokens
+            kwargs["extra_body"] = {"chat_template_kwargs": {"enable_thinking": False}}
         self.bucket.acquire()
         t0 = time.perf_counter()
         resp = self.client.chat.completions.create(**kwargs)
@@ -95,7 +98,8 @@ class NvidiaChatClient:
         usage = Usage(getattr(u, "prompt_tokens", 0) or 0, getattr(u, "completion_tokens", 0) or 0,
                       (getattr(details, "reasoning_tokens", 0) or 0) if details else 0)
         calls = [ToolCall(c.id, c.function.name, c.function.arguments or "{}") for c in (msg.tool_calls or [])]
-        return ChatResult(msg.content or "", calls, usage, model, int((time.perf_counter() - t0) * 1000))
+        return ChatResult(msg.content or "", calls, usage, model, int((time.perf_counter() - t0) * 1000),
+                          finish_reason=getattr(resp.choices[0], "finish_reason", None) or "stop")
 
     def _with_retries(self, model, *args) -> ChatResult:
         last = None
@@ -108,8 +112,8 @@ class NvidiaChatClient:
                     time.sleep(min(2 ** attempt + random.uniform(0, 1), 10))
         raise LLMUnavailable(f"{model}: {type(last).__name__}: {last}")
 
-    def chat(self, messages, tools=None, model=None, temperature=0.0, max_tokens=1500) -> ChatResult:
-        args = (messages, tools, temperature, max_tokens)
+    def chat(self, messages, tools=None, model=None, temperature=0.0, max_tokens=1500, reasoning=True) -> ChatResult:
+        args = (messages, tools, temperature, max_tokens, reasoning)
         if model:  # explicit model (e.g. judge): no silent substitution
             return self._with_retries(model, *args)
         try:

@@ -3,6 +3,7 @@
 Codes come ONLY from `lookup_icd10_hcc`: LLMs are unreliable at recalling ICD-10 codes, so the verifier rejects
 any code that this tool did not return during the request."""
 import csv
+import re
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -37,13 +38,18 @@ class ToolError(Exception):
     pass
 
 
+def _norm(s: str) -> str:
+    """Lowercase, punctuation -> space (keeps code dots), collapse whitespace: 'MDD, recurrent' == 'mdd recurrent'."""
+    return " ".join(re.sub(r"[^a-z0-9.]+", " ", s.lower()).split())
+
+
 class ToolRegistry:
     def __init__(self, data_dir: Path, timeout_s: float = 3.0, fault_timeout: bool = False):
         self.timeout_s = timeout_s
         self.fault_timeout = fault_timeout
         with open(Path(data_dir) / "icd10_hcc_mock.csv", encoding="utf-8") as f:
             rows = csv.DictReader(line for line in f if not line.startswith("#"))
-            self.codes = [{**r, "synonyms": [s.strip().lower() for s in r["synonyms"].split("|") if s.strip()]}
+            self.codes = [{**r, "synonyms": [_norm(s) for s in r["synonyms"].split("|") if s.strip()]}
                           for r in rows]
         claims = json.loads((Path(data_dir) / "pharmacy_claims_mock.json").read_text(encoding="utf-8"))
         self.fills: dict[str, list[dict]] = claims["fills"]
@@ -53,7 +59,7 @@ class ToolRegistry:
     def lookup_icd10_hcc(self, term: str) -> dict:
         if self.fault_timeout:
             time.sleep(self.timeout_s * 3)
-        t = term.strip().lower()
+        t = _norm(term)
         if not t:
             raise ToolError("term must be non-empty")
         scored = []
@@ -61,7 +67,7 @@ class ToolRegistry:
             if t == r["icd10"].lower():
                 scored.append((1000, r))
                 continue
-            names = [r["description"].lower(), *r["synonyms"]]
+            names = [_norm(r["description"]), *r["synonyms"]]
             best = 0
             for n in names:
                 if t == n:
