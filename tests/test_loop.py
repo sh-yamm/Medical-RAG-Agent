@@ -93,3 +93,10 @@ def test_judge_gets_enough_tokens_for_reasoning():
     client = ScriptedChatClient([reply('{"score": 5, "rationale": "ok"}')])
     out = judge_faithfulness(client, "judge", "CHF [C1]", [("C1", "CHF stable")])
     assert out["score"] == 5 and client.calls[0]["max_tokens"] == JUDGE_MAX_TOKENS >= 3000
+
+
+def test_reasoning_setting_off_applies_to_all_calls():
+    s = Settings(_env_file=None, llm_reasoning=False)
+    client = ScriptedChatClient([reply(tool_calls=[tool_call("lookup_icd10_hcc", '{"term": "chf"}')]), reply(GOOD)])
+    run_agent(client, TOOLS, "SYSTEM", "[C1] text", "q", s)
+    assert [c["reasoning"] for c in client.calls] == [False, False]

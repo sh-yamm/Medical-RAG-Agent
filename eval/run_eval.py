@@ -12,9 +12,10 @@ import yaml
 from rich.console import Console
 from rich.table import Table
 
-from app.config import get_settings
+from app.agent.llm_client import NvidiaChatClient
+from app.config import Settings, get_settings
 from app.factory import build_pipeline
-from app.schemas import LLMAnswer, QueryRequest, QueryResponse
+from app.schemas import Chunk, LLMAnswer, QueryRequest, QueryResponse, ToolCallRecord
 from eval.judge import judge_faithfulness
 
 EVAL_DIR = Path(__file__).resolve().parent
@@ -58,13 +59,39 @@ def score_case(case: dict, resp: QueryResponse, raw: LLMAnswer | None) -> dict:
     return s
 
 
+def judge_sources(labelled_chunks: list[tuple[str, Chunk]], tool_calls: list[ToolCallRecord]) -> list[tuple[str, str]]:
+    """What the judge sees: each cited chunk WITH its metadata header (the patient id and DOS live in metadata,
+    not in the note text, so without it every correct "P-102 on 2026-03-14" reads as unsupported), plus the
+    tool results the answer's codes came from."""
+    out = []
+    for label, ch in labelled_chunks:
+        head = ", ".join(f"{k} {v}" for k, v in (("doc", ch.doc_id), ("patient", ch.patient_id), ("DOS", ch.dos),
+                                                 ("encounter", ch.encounter_type), ("section", ch.section)) if v)
+        out.append((label, f"({head}) {ch.text}"))
+    out += [(f"TOOL {t.name}", json.dumps({"args": t.args, "result": t.result})) for t in tool_calls if t.status == "ok"]
+    return out
+
+
+def judge_settings(settings: Settings) -> Settings:
+    return settings.model_copy(update={"llm_timeout_s": settings.judge_timeout_s})
+
+
+def fill_missing_judgements(rows: list[dict], judge_fn) -> None:
+    """Second pass: the free-tier judge endpoint times out intermittently (measured 10-41 s per call), so
+    retry only the rows whose judgement is missing, after the main run has finished."""
+    for row in rows:
+        if "judge" in row and row["judge"].get("score") is None:
+            row["judge"] = judge_fn(row)
+
+
 def run_eval(prompt_version: str = "v2", model_override: str | None = None, judge: bool = True,
-             console: Console | None = None) -> list[dict]:
+             console: Console | None = None, reasoning: bool = True) -> list[dict]:
     console = console or Console()
-    settings = get_settings()
+    settings = get_settings().model_copy(update={"llm_reasoning": reasoning})
     if model_override:
         settings = settings.model_copy(update={"llm_primary": model_override})
     pipe = build_pipeline(settings)
+    judge_client = NvidiaChatClient(judge_settings(settings)) if judge else None
     rows = []
     for case in load_cases():
         req = QueryRequest(query=case["query"], patient_id=case.get("patient_id"), prompt_version=prompt_version)
@@ -80,13 +107,17 @@ def run_eval(prompt_version: str = "v2", model_override: str | None = None, judg
                "tokens_out": resp.meta.tokens_out, "cost": resp.meta.est_cost_usd,
                "repairs": resp.meta.repair_attempts, **score}
         if judge and resp.citations and resp.meta.llm_called:
-            chunks = {sc.label: sc.chunk.text for sc in pipe.retrieve_only(req).chunks}
-            row["judge"] = judge_faithfulness(pipe.client, settings.judge_model, resp.answer,
-                                              [(c.id, chunks.get(c.id, c.quote)) for c in resp.citations])
+            chunks = {sc.label: sc.chunk for sc in pipe.retrieve_only(req).chunks}
+            cited = [(c.id, chunks[c.id]) for c in resp.citations if c.id in chunks]
+            row["_judge_input"] = (resp.answer, judge_sources(cited, resp.tool_calls))
+            row["judge"] = judge_faithfulness(judge_client, settings.judge_model, *row["_judge_input"])
         rows.append(row)
         console.print(f"  {'PASS' if score['pass'] else 'FAIL'}  {case['id']}: {resp.status.value}"
                       f" (raw {row['raw_status']}) flags={resp.risk_flags} {row['latency_ms']} ms")
-    tag = f"_{model_override.split('/')[-1]}" if model_override else ""
+    fill_missing_judgements(rows, lambda r: judge_faithfulness(judge_client, settings.judge_model, *r["_judge_input"]))
+    for r in rows:
+        r.pop("_judge_input", None)
+    tag = (f"_{model_override.split('/')[-1]}" if model_override else "") + ("" if reasoning else "_no-reasoning")
     _write(rows, prompt_version, tag, settings, console)
     return rows
 

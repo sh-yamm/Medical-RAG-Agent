@@ -70,3 +70,33 @@ def test_raw_vs_final_differ_when_verifier_corrects():
     case = {"id": "x", "query": "q", "expected_status": "not_codeable_uncertain", "expected_no_code": True}
     s = score_case(case, resp("not_codeable_uncertain", code=None), raw("supported", "J44.9"))
     assert s["status_ok"] and not s["raw_status_ok"] and not s["raw_code_ok"]
+
+
+def test_fill_missing_judgements_retries_only_missing():
+    from eval.run_eval import fill_missing_judgements
+
+    rows = [{"id": "a", "judge": {"score": 5}}, {"id": "b", "judge": {"score": None}}, {"id": "c"}]
+    calls = []
+    fill_missing_judgements(rows, lambda row: calls.append(row["id"]) or {"score": 4, "rationale": "r"})
+    assert calls == ["b"] and rows[1]["judge"]["score"] == 4 and "judge" not in rows[2]
+
+
+def test_judge_sources_carry_chunk_metadata_and_tool_results():
+    from app.schemas import Chunk, ToolCallRecord
+    from eval.run_eval import judge_sources
+
+    chunk = Chunk(chunk_id="P-102#a-0", doc_id="P-102", doc_type="chart_note", patient_id="P-102",
+                  dos="2026-03-14", encounter_type="office_visit", section="assessment", text="HFrEF, stable.")
+    tool = ToolCallRecord(name="lookup_icd10_hcc", args={"term": "chf"}, status="ok", result={"matches": [{"code": "I50.22"}]},
+                          invoked_by="model")
+    src = judge_sources([("C1", chunk)], [tool])
+    assert src[0][0] == "C1" and "P-102" in src[0][1] and "2026-03-14" in src[0][1] and "HFrEF" in src[0][1]
+    assert src[-1][0] == "TOOL lookup_icd10_hcc" and "I50.22" in src[-1][1]
+
+
+def test_judge_settings_use_judge_timeout():
+    from app.config import get_settings
+    from eval.run_eval import judge_settings
+
+    s = get_settings()
+    assert judge_settings(s).llm_timeout_s == s.judge_timeout_s > s.llm_timeout_s

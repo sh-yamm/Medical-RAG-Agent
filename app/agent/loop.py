@@ -59,7 +59,8 @@ def run_agent(client: ChatClient, tools: ToolRegistry, system_prompt: str, conte
 
     last_finish = {"reason": "stop"}
 
-    def call(with_tools: bool, reasoning: bool = True):
+    def call(with_tools: bool, reasoning: bool | None = None):
+        reasoning = settings.llm_reasoning if reasoning is None else reasoning
         r = client.chat(messages, tools=TOOL_SPECS if with_tools else None, max_tokens=settings.llm_max_tokens,
                         reasoning=reasoning)
         last_finish["reason"] = r.finish_reason

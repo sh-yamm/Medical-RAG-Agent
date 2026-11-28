@@ -33,9 +33,11 @@ class Settings(BaseSettings):
     max_repairs: int = 2
     tool_timeout_s: float = 3.0
     llm_timeout_s: float = 90.0
+    judge_timeout_s: float = 300.0  # measured: the 1T judge queues ~65 s even for a trivial prompt on the free tier
     llm_max_retries: int = 3
     requests_per_minute: int = 30
     llm_max_tokens: int = 4000  # reasoning tokens count against this budget
+    llm_reasoning: bool = True  # False = Nemotron enable_thinking off (cost lever; see docs/task2_answers.md)
 
     # --- fault injection (demo of failure handling) ---
     fault_tool_timeout: bool = False

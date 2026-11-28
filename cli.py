@@ -52,11 +52,12 @@ def ask(query: str, patient: Optional[str] = typer.Option(None, "--patient"),
 
 @cli.command(name="eval")
 def eval_cmd(prompt: str = typer.Option("v2", "--prompt"), model: Optional[str] = typer.Option(None, "--model"),
-             judge: bool = typer.Option(True, "--judge/--no-judge")):
+             judge: bool = typer.Option(True, "--judge/--no-judge"),
+             reasoning: bool = typer.Option(True, "--reasoning/--no-reasoning", help="model thinking on/off")):
     """Run the evaluation set and write eval/results_*.md/.json."""
     from eval.run_eval import run_eval
 
-    run_eval(prompt, model_override=model, judge=judge, console=console)
+    run_eval(prompt, model_override=model, judge=judge, console=console, reasoning=reasoning)
 
 
 @cli.command()
