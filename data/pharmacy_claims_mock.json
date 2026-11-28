@@ -1,0 +1,29 @@
+{
+  "_note": "MOCK - not CMS data. Synthetic pharmacy fill history for a take-home exercise.",
+  "fills": {
+    "P-101": [
+      {"drug": "metformin 1000 mg", "drug_class": "biguanide", "fill_date": "2026-01-15"},
+      {"drug": "lisinopril 20 mg", "drug_class": "ace_inhibitor", "fill_date": "2026-01-15"},
+      {"drug": "atorvastatin 40 mg", "drug_class": "statin", "fill_date": "2026-01-15"}
+    ],
+    "P-102": [
+      {"drug": "furosemide 40 mg", "drug_class": "loop_diuretic", "fill_date": "2026-02-28"},
+      {"drug": "carvedilol 12.5 mg", "drug_class": "beta_blocker", "fill_date": "2026-02-28"},
+      {"drug": "sacubitril-valsartan 49/51 mg", "drug_class": "arni", "fill_date": "2026-02-28"}
+    ],
+    "P-103": [
+      {"drug": "omeprazole 20 mg", "drug_class": "ppi", "fill_date": "2026-03-10"}
+    ],
+    "P-104": [
+      {"drug": "amlodipine 5 mg", "drug_class": "calcium_channel_blocker", "fill_date": "2026-01-20"}
+    ],
+    "P-105": [
+      {"drug": "apixaban 5 mg", "drug_class": "anticoagulant", "fill_date": "2026-04-20"},
+      {"drug": "atorvastatin 80 mg", "drug_class": "statin", "fill_date": "2026-04-20"},
+      {"drug": "metoprolol succinate 50 mg", "drug_class": "beta_blocker", "fill_date": "2026-04-20"}
+    ],
+    "P-106": [
+      {"drug": "atorvastatin 20 mg", "drug_class": "statin", "fill_date": "2026-05-30"}
+    ]
+  }
+}

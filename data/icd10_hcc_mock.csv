@@ -1,0 +1,26 @@
+# MOCK - not CMS data. Hand-made subset for a take-home exercise; HCC labels are illustrative only.
+icd10,description,synonyms,hcc_v28,is_payment_hcc
+E11.22,Type 2 diabetes mellitus with diabetic chronic kidney disease,diabetic ckd|diabetic kidney disease|type 2 diabetes with ckd|t2dm with ckd|diabetes with chronic kidney disease|type 2 diabetes mellitus with diabetic chronic kidney disease,HCC 37 (mock),true
+E11.9,Type 2 diabetes mellitus without complications,type 2 diabetes|t2dm|diabetes mellitus type 2|dm2,HCC 38 (mock),true
+E11.40,Type 2 diabetes mellitus with diabetic neuropathy unspecified,diabetic neuropathy|type 2 diabetes with neuropathy,HCC 37 (mock),true
+N18.31,Chronic kidney disease stage 3a,ckd stage 3a|ckd 3a|chronic kidney disease 3a|chronic kidney disease stage 3a,HCC 329 (mock),true
+N18.9,Chronic kidney disease unspecified,ckd|chronic kidney disease,,false
+I50.22,Chronic systolic (congestive) heart failure,chronic systolic heart failure|chronic systolic chf|chronic heart failure with reduced ejection fraction|chronic systolic congestive heart failure,HCC 226 (mock),true
+I50.9,Heart failure unspecified,heart failure|chf|congestive heart failure,HCC 226 (mock),true
+I25.10,Atherosclerotic heart disease of native coronary artery without angina pectoris,coronary artery disease|cad,,false
+I48.91,Unspecified atrial fibrillation,atrial fibrillation|afib|a-fib,HCC 238 (mock),true
+J44.9,Chronic obstructive pulmonary disease unspecified,copd|chronic obstructive pulmonary disease|chronic obstructive lung disease,HCC 280 (mock),true
+R06.09,Other forms of dyspnea,dyspnea|dyspnea on exertion|shortness of breath,,false
+R05.3,Chronic cough,chronic cough|cough,,false
+I63.9,Cerebral infarction unspecified,acute stroke|cerebral infarction|acute ischemic stroke|acute cva,HCC 249 (mock),true
+Z86.73,Personal history of TIA and cerebral infarction without residual deficits,history of stroke|history of cerebral infarction|prior stroke without residual|personal history of stroke,,false
+I69.354,Hemiplegia and hemiparesis following cerebral infarction affecting left non-dominant side,sequelae of cerebral infarction|residual weakness after stroke|late effect of stroke|stroke with residual weakness|stroke sequelae,HCC 253 (mock),true
+F33.1,Major depressive disorder recurrent moderate,major depressive disorder recurrent moderate|mdd recurrent moderate|recurrent major depression moderate,HCC 155 (mock),true
+F32.9,Major depressive disorder single episode unspecified,major depressive disorder|mdd,,false
+F32.A,Depression unspecified,depression|depression unspecified|low mood,,false
+I10,Essential (primary) hypertension,hypertension|htn|high blood pressure,,false
+E78.5,Hyperlipidemia unspecified,hyperlipidemia|high cholesterol|dyslipidemia,,false
+E66.9,Obesity unspecified,obesity,,false
+M17.11,Unilateral primary osteoarthritis right knee,osteoarthritis right knee|knee osteoarthritis right,,false
+K21.9,Gastro-esophageal reflux disease without esophagitis,gerd|reflux|gastroesophageal reflux disease,,false
+F17.211,Nicotine dependence cigarettes in remission,tobacco use disorder in remission|former smoker nicotine dependence,,false
