@@ -82,3 +82,19 @@ def test_labels_sequential(store):
     assert [sc.label for sc in r.chunks] == [f"C{i}" for i in range(1, len(r.chunks) + 1)]
     assert len(r.chunks) <= S.top_k_final
     assert isinstance(r.max_dense, float) and not np.isnan(r.max_dense)
+
+
+def test_expand_query_adds_abbreviation_meaning():
+    from app.retrieval.bm25 import expand_query
+
+    assert "heart failure" in expand_query("Is CHF supported for P-102?")
+    assert expand_query("What does MEAT stand for?") == "What does MEAT stand for?"
+
+
+def test_offcorpus_without_patient_is_low_similarity(store):
+    r = retrieve(store, FakeEmbedder(), "capital city of France", None, None, S)
+    assert not r.gate_passed and r.gate_reason == "low_similarity"
+
+
+def test_default_gate_tau_measured():
+    assert Settings(_env_file=None).gate_tau == 0.22

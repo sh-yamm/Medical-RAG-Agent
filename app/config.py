@@ -23,7 +23,9 @@ class Settings(BaseSettings):
     top_k_dense: int = 8
     top_k_final: int = 6
     rrf_k: int = 60
-    gate_tau: float = 0.30
+    # Measured on nemotron-3.5-embed-8b with abbreviation-expanded queries: in-corpus questions >= 0.25,
+    # off-corpus <= 0.18 (lupus 0.18, sourdough 0.07). 0.22 sits between them. See docs/architecture_note.md.
+    gate_tau: float = 0.22
     max_context_tokens: int = 3000
 
     # --- agent ---

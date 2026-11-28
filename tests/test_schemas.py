@@ -38,6 +38,6 @@ def test_query_request_patient_pattern():
 
 def test_settings_defaults():
     s = Settings(_env_file=None)
-    assert s.gate_tau == 0.30
+    assert s.gate_tau == 0.22
     assert s.rrf_k == 60
     assert s.llm_primary == "nvidia/nemotron-3.5-super-vl-120b-a12b"

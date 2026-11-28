@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from app.config import Settings
-from app.retrieval.bm25 import tokenize
+from app.retrieval.bm25 import expand_query, tokenize
 from app.retrieval.store import IndexStore
 from app.schemas import Chunk
 
@@ -73,7 +73,7 @@ def retrieve(store: IndexStore, embedder, query: str, patient_id: str | None, do
         res.gate_reason = "empty_retrieval"
         return _done(res, t0)
 
-    qv = embedder.embed([query], "query")
+    qv = embedder.embed([expand_query(query)], "query")
     dense_all, ids = store.index.search(qv, len(store.chunks))
     dense = {int(i): float(s) for i, s in zip(ids[0], dense_all[0]) if i >= 0}
     bm25 = store.bm25.scores(tokenize(query))
@@ -88,6 +88,8 @@ def retrieve(store: IndexStore, embedder, query: str, patient_id: str | None, do
 
     if not res.chunks:
         res.gate_reason = "empty_retrieval"
+    elif pid is None and max(dense.values(), default=0.0) < settings.gate_tau:
+        res.gate_reason = "low_similarity"  # nothing in the whole corpus is about this: off-corpus question
     elif pid is None:
         # Decide on the UNFILTERED corpus: if chart-note chunks outrank guidelines, the question is about a
         # patient's record, and answering it without knowing which patient would mix records.

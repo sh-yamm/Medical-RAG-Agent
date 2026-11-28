@@ -10,10 +10,10 @@ STOP = set("a an and are as at be by does for from has have in is it its of on o
 
 
 class FakeEmbedder:
-    """Deterministic bag-of-words hashing embedder (256-d, L2-normalised, stopwords ignored).
+    """Deterministic bag-of-words hashing embedder (4096-d, L2-normalised, stopwords ignored).
     Its cosine scale is lower than a real model's, so tests use FAKE_TAU instead of the production gate_tau."""
 
-    dim = 256
+    dim = 4096
 
     def embed(self, texts, input_type):
         out = np.zeros((len(texts), self.dim), dtype="float32")
