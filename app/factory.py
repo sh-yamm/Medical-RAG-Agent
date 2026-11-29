@@ -37,6 +37,7 @@ def build_pipeline(settings: Settings, embedder=None, client=None) -> Pipeline:
         embedder = NvidiaEmbedder(settings)
         if store.embed_model in (settings.embed_model, settings.embed_fallback_model):
             embedder.model_used = store.embed_model  # query vectors must live in the index's space
+        embedder.pinned = True
     return Pipeline(settings, store, embedder, client or NvidiaChatClient(settings),
                     ToolRegistry(settings.data_dir, settings.tool_timeout_s, settings.fault_tool_timeout),
                     TraceLogger(settings.logs_dir))

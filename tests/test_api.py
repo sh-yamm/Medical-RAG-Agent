@@ -46,3 +46,15 @@ def test_query_returns_schema(client_with_index):
     assert r.status_code == 200
     body = QueryResponse.model_validate(r.json())
     assert body.status.value == "refused"
+
+
+def test_embedding_outage_returns_503():
+    from app.retrieval.embedder import EmbeddingUnavailable
+
+    class Down:
+        def query(self, req):
+            raise EmbeddingUnavailable("nvidia/nemotron-3.5-embed-8b unavailable")
+
+    c = TestClient(create_app(pipeline_factory=lambda: Down()))
+    r = c.post("/query", json={"query": "Is CHF supported for P-102?"})
+    assert r.status_code == 503 and "embedding" in r.json()["detail"].lower()

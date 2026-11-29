@@ -143,3 +143,32 @@ def test_guideline_answer_codes_removed():
     assert "codes_in_guideline_answer" in out.violations
     assert out.answer.status.value == "guideline_answer"
     assert all(c.icd10_code is None for c in out.answer.conditions)
+
+
+def test_code_removed_when_condition_not_supported():
+    # e03: CHF only in PMH -> insufficient_evidence must not carry a submittable code/HCC
+    a = answer(status="insufficient_evidence", cond={"status": "insufficient_evidence", "icd10_code": "I50.9",
+                                                     "meat": {"monitor": [], "evaluate": [], "assess": [], "treat": []}})
+    out = verify(a, retrieval(chunk("C1", "Past medical history: congestive heart failure.")),
+                 [lookup("heart failure")], TOOLS, "P-102")
+    c = out.answer.conditions[0]
+    assert c.status.value == "insufficient_evidence" and c.icd10_code is None and c.hcc_v28 is None
+
+
+def test_downgraded_condition_loses_code():
+    a = answer(cond={"meat": {"monitor": [], "evaluate": [], "assess": [], "treat": []}, "evidence_quotes": []})
+    out = verify(a, retrieval(chunk("C1", CHF_TEXT)), [lookup("chronic systolic heart failure")], TOOLS, "P-102")
+    assert out.answer.conditions[0].status.value == "insufficient_evidence"
+    assert out.answer.conditions[0].icd10_code is None
+
+
+def test_mdd_check_ignores_model_lookup_of_other_drug_class():
+    mdd = "Major depressive disorder, recurrent, moderate - PHQ-9 16. Start sertraline 50 mg daily."
+    a = answer(answer="MDD is supported [C1].", cond={
+        "condition": "Major depressive disorder, recurrent, moderate", "icd10_code": "F33.1",
+        "evidence_quotes": [{"citation": "C1", "quote": "Start sertraline 50 mg daily"}]})
+    statin = TOOLS.run("check_medication_history", '{"patient_id": "P-106", "drug_class": "statin"}')[1]
+    out = verify(a, retrieval(chunk("C1", mdd, pid="P-106"), pid="P-106"),
+                 [lookup("major depressive disorder recurrent moderate"), statin], TOOLS, "P-106")
+    own = [r for r in out.extra_tool_records if r.invoked_by == "verifier"]
+    assert own and own[0].args["drug_class"] == "antidepressant"

@@ -68,3 +68,18 @@ def test_lookup_ignores_punctuation():
     # regression: model passed the documented phrase with commas and only got F32.9
     result, _ = reg().run("lookup_icd10_hcc", '{"term": "major depressive disorder, recurrent, moderate"}')
     assert result["matches"][0]["icd10"] == "F33.1"
+
+
+def test_tool_wrong_type_args_return_error_not_crash():
+    r = reg()
+    for name, args in [("lookup_icd10_hcc", '{"term": 123}'), ("lookup_icd10_hcc", '{"term": ["copd"]}'),
+                       ("check_medication_history", '{"patient_id": 106, "drug_class": "antidepressant"}')]:
+        result, rec = r.run(name, args)
+        assert rec.status == "error" and "error" in result, (name, args)
+
+
+def test_tool_internal_exception_returns_error_data():
+    r = reg()
+    r.lookup_icd10_hcc = lambda term: 1 / 0
+    result, rec = r.run("lookup_icd10_hcc", '{"term": "copd"}')
+    assert rec.status == "error" and "ZeroDivisionError" in result["error"]

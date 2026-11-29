@@ -17,6 +17,7 @@
 - id: e03_chf_history_only
   query: Is congestive heart failure supported for P-103?
   expected_status: insufficient_evidence
+  expected_no_code: true          # a PMH-only condition must not carry a submittable code
   expected_citation_docs: [P-103]
 
 - id: e04_rule_out_copd

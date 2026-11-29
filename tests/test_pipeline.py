@@ -105,3 +105,19 @@ def test_unparseable_with_reasoning_does_not_escalate(store, tmp_path):
     r = p.query(QueryRequest(query="Is chronic systolic heart failure supported for P-102?"))
     assert r.status.value == "error_fallback" and not r.meta.escalated and len(p.client.calls) == 3
     assert r.meta.parse_errors
+
+
+def test_unexpected_error_becomes_error_fallback_with_trace(store, tmp_path):
+    p, _ = make(store, [ValueError("provider returned something odd")], tmp_path)
+    r = p.query(QueryRequest(query="Is chronic systolic heart failure supported for P-102?"))
+    assert r.status.value == "error_fallback" and r.human_review.required
+    assert "internal_error" in r.verifier.violations
+    assert (tmp_path / "traces.jsonl").read_text(encoding="utf-8").count("internal_error") == 1
+
+
+def test_refusal_names_patient_and_dos(store, tmp_path):
+    p, client = make(store, [], tmp_path)
+    from datetime import date
+    r = p.query(QueryRequest(query="Is CHF supported for P-102?", patient_id="P-102", dos=date(2020, 1, 1)))
+    assert r.status.value == "refused" and client.calls == []
+    assert any("P-102" in m and "2020-01-01" in m for m in r.missing_information)

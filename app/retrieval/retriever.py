@@ -31,6 +31,7 @@ class RetrievalResult:
     gate_passed: bool = False
     gate_reason: str | None = None
     patient_id: str | None = None
+    dos: str | None = None
     is_guideline_query: bool = False
     latency_ms: int = 0
 
@@ -57,10 +58,13 @@ def retrieve(store: IndexStore, embedder, query: str, patient_id: str | None, do
     t0 = time.perf_counter()
     pid = resolve_patient(query, patient_id)
     dos_s = str(dos) if dos else None
-    res = RetrievalResult(patient_id=pid)
+    res = RetrievalResult(patient_id=pid, dos=dos_s)
 
     if pid and not any(c.patient_id == pid for c in store.chunks):
         res.gate_reason = "unknown_patient"
+        return _done(res, t0)
+    if pid and dos_s and not any(c.patient_id == pid and c.dos == dos_s for c in store.chunks):
+        res.gate_reason = "no_note_for_dos"  # guideline chunks alone must never stand in for the patient's note
         return _done(res, t0)
 
     def eligible(c: Chunk) -> bool:

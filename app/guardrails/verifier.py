@@ -133,7 +133,8 @@ def verify(answer: LLMAnswer, retrieval: RetrievalResult, tool_records: list[Too
         if patient_id and any((c.icd10_code or "").startswith(("F32", "F33")) or "depress" in c.condition.lower()
                               for c in a.conditions):
             med = [r for r in tool_records if r.name == "check_medication_history" and r.status == "ok"
-                   and r.args.get("patient_id", "").upper() == patient_id]
+                   and str(r.args.get("patient_id", "")).upper() == patient_id
+                   and r.args.get("drug_class") in ("antidepressant", "any")]  # never depend on the model's choice
             if not med:
                 _, rec = tools.run("check_medication_history",
                                    f'{{"patient_id": "{patient_id}", "drug_class": "antidepressant"}}', invoked_by="verifier")
@@ -150,6 +151,12 @@ def verify(answer: LLMAnswer, retrieval: RetrievalResult, tool_records: list[Too
                          and (sc.chunk.encounter_type or "").lower() == "outpatient")
         if any((c.icd10_code or "").startswith("I63") for c in a.conditions) or (stroke_cond and acute_text):
             out.risk_flags.append("acute_stroke_outpatient")
+
+        # 8. only a supported condition carries a code: a code/HCC next to an unsupported condition reads as
+        #    submittable (e.g. CHF found only in past history). Runs after 6/7, which use the codes for flags.
+        for c in a.conditions:
+            if c.status != ConditionStatus.supported:
+                c.icd10_code, c.hcc_v28 = None, None
 
         # response status follows the primary (first) condition
         if a.conditions and a.status not in (ResponseStatus.refused,):

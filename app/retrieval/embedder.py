@@ -12,6 +12,10 @@ from openai import OpenAI
 from app.config import Settings
 
 
+class EmbeddingUnavailable(Exception):
+    """The index's embedding model cannot be reached and switching models would mix vector spaces."""
+
+
 class Embedder(Protocol):
     def embed(self, texts: list[str], input_type: Literal["query", "passage"]) -> np.ndarray: ...
 
@@ -36,6 +40,7 @@ class NvidiaEmbedder:
         self.last_latency_ms = 0
         self.model_used = settings.embed_model
         self.tokens_used = 0
+        self.pinned = False  # True at query time: never switch away from the model the index was built with
 
     def _key(self, model: str, input_type: str, text: str) -> str:
         return hashlib.sha256(f"{model}|{input_type}|{text}".encode()).hexdigest()
@@ -57,10 +62,10 @@ class NvidiaEmbedder:
             batch = missing[i:i + self.batch_size]
             try:
                 vecs = self._call(model, batch, input_type)
-            except Exception:
+            except Exception as e:
                 # primary embedder unavailable -> switch model for the whole run (vectors must share a space)
-                if model == self.s.embed_fallback_model:
-                    raise
+                if self.pinned or model == self.s.embed_fallback_model:
+                    raise EmbeddingUnavailable(f"{model}: {type(e).__name__}") from e
                 model = self.model_used = self.s.embed_fallback_model
                 return self.embed(texts, input_type)
             for t, v in zip(batch, vecs):

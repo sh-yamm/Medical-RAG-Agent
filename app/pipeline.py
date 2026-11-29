@@ -41,14 +41,18 @@ class Pipeline:
         if not r.gate_passed:
             resp = self._refusal(r, meta)
         else:
-            context, dropped = format_context(r.chunks, self.s.max_context_tokens)
-            agent = self._run_agent(context, req)
-            self._fill_meta(meta, agent)
-            if agent.answer is None:
-                resp = self._fallback(agent, meta)
-            else:
-                self.last_raw = agent.answer
-                resp = self._grounded(r, agent, meta, req, dropped)
+            try:
+                context, dropped = format_context(r.chunks, self.s.max_context_tokens)
+                agent = self._run_agent(context, req)
+                self._fill_meta(meta, agent)
+                if agent.answer is None:
+                    resp = self._fallback(agent, meta)
+                else:
+                    self.last_raw = agent.answer
+                    resp = self._grounded(r, agent, meta, req, dropped)
+            except Exception as e:  # anything unforeseen still yields a structured answer and a trace line
+                meta.llm_called = True
+                resp = self._fallback(AgentResult(error="internal_error", parse_errors=[type(e).__name__]), meta)
         resp.meta.latency_ms["total"] = int((time.perf_counter() - t0) * 1000)
         if self.logger:
             self.logger.write({"trace_id": trace_id, "query": req.query, "patient_id": r.patient_id,
@@ -87,8 +91,12 @@ class Pipeline:
         meta.escalated, meta.parse_errors = agent.escalated, agent.parse_errors
 
     def _refusal(self, r: RetrievalResult, meta: Meta) -> QueryResponse:
-        missing = [f"No documents for patient {r.patient_id}" if r.gate_reason == "unknown_patient"
-                   else GATE_MESSAGES.get(r.gate_reason or "", "Insufficient context")]
+        if r.gate_reason == "unknown_patient":
+            missing = [f"No documents for patient {r.patient_id}"]
+        elif r.gate_reason == "no_note_for_dos":
+            missing = [f"No note for patient {r.patient_id} on date of service {r.dos}"]
+        else:
+            missing = [GATE_MESSAGES.get(r.gate_reason or "", "Insufficient context")]
         reason = f"refused before any LLM call: {r.gate_reason}"
         if r.gate_reason == "low_similarity":
             reason += f" (max similarity {r.max_dense:.2f} < threshold {self.s.gate_tau:.2f})"
@@ -99,8 +107,9 @@ class Pipeline:
             missing_information=missing, human_review=HumanReview(required=False), meta=meta)
 
     def _fallback(self, agent: AgentResult, meta: Meta) -> QueryResponse:
-        why = "model output could not be parsed after repairs" if agent.error == "output_unparseable" \
-            else "language model unavailable after retries and fallback"
+        why = {"output_unparseable": "model output could not be parsed after repairs",
+               "internal_error": "unexpected internal error (see trace)"}.get(
+            agent.error or "", "language model unavailable after retries and fallback")
         return QueryResponse(
             status=ResponseStatus.error_fallback, answer=f"No validated answer: {why}.",
             tool_calls=agent.tool_records, verifier=VerifierReport(passed=False, violations=[agent.error or "error"]),

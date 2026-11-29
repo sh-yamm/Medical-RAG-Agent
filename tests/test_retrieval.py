@@ -98,3 +98,15 @@ def test_offcorpus_without_patient_is_low_similarity(store):
 
 def test_default_gate_tau_measured():
     assert Settings(_env_file=None).gate_tau == 0.22
+
+
+def test_gate_refuses_when_patient_has_no_note_on_dos(store):
+    lax = Settings(_env_file=None, gate_tau=0.0)  # guideline chunks alone must not let it through
+    r = retrieve(store, FakeEmbedder(), "Is CHF supported for P-102?", "P-102", "2020-01-01", lax)
+    assert not r.gate_passed and r.gate_reason == "no_note_for_dos" and r.dos == "2020-01-01"
+
+
+def test_gate_passes_with_matching_dos(store):
+    dos = next(c.dos for c in store.chunks if c.patient_id == "P-102")
+    r = retrieve(store, FakeEmbedder(), "Is chronic systolic heart failure supported for P-102?", "P-102", dos, S)
+    assert r.gate_passed and all(sc.chunk.dos in (dos, None) for sc in r.chunks)

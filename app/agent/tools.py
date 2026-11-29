@@ -110,11 +110,16 @@ class ToolRegistry:
             missing = [k for k in required if not args.get(k)]
             if missing:
                 raise ToolError(f"missing required argument(s): {', '.join(missing)}")
+            wrong = [k for k in required if not isinstance(args[k], str)]
+            if wrong:
+                raise ToolError(f"argument(s) must be strings: {', '.join(wrong)}")
             result, status = self._call_with_timeout(fn, {k: args[k] for k in required}), "ok"
         except FutTimeout:
             result, status = {"error": f"tool '{name}' timed out after {self.timeout_s}s (retried once)"}, "timeout"
         except ToolError as e:
             result, status = {"error": str(e)}, "error"
+        except Exception as e:  # a tool bug must come back to the model as data, never crash the request
+            result, status = {"error": f"tool '{name}' failed: {type(e).__name__}"}, "error"
         rec = ToolCallRecord(name=name, args=args if isinstance(args, dict) else {}, status=status,
                              invoked_by=invoked_by, latency_ms=int((time.perf_counter() - t0) * 1000), result=result)
         return result, rec

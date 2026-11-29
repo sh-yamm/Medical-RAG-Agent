@@ -106,6 +106,12 @@ class NvidiaChatClient:
         for attempt in range(self.s.llm_max_retries):
             try:
                 return self._once(model, *args)
+            except openai.APIStatusError as e:
+                if e.status_code in (404, 410):  # model retired/unknown: retrying cannot help, go to the fallback model
+                    raise LLMUnavailable(f"{model}: HTTP {e.status_code}") from e
+                if not isinstance(e, TRANSIENT):
+                    raise
+                last = e
             except TRANSIENT as e:
                 last = e
                 if attempt < self.s.llm_max_retries - 1:

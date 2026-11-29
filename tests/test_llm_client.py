@@ -97,3 +97,18 @@ def test_reasoning_off_sends_enable_thinking_false_and_reports_finish():
     assert r.finish_reason == "length"
     c.chat([{"role": "user", "content": "hi"}])
     assert "extra_body" not in rec.kwargs[1]
+
+
+def test_model_gone_falls_back_without_retry():
+    c, fake = _client(set())
+    req = httpx.Request("POST", "http://x")
+
+    def create(**kw):
+        fake.models.append(kw["model"])
+        if kw["model"] == S.llm_primary:
+            raise openai.APIStatusError("410 Gone", response=httpx.Response(410, request=req), body=None)
+        return _completion(model=kw["model"])
+
+    fake.create = create
+    r = c.chat([{"role": "user", "content": "hi"}])
+    assert r.fallback_used and fake.models.count(S.llm_primary) == 1

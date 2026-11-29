@@ -6,6 +6,7 @@ from fastapi import FastAPI, HTTPException
 from app.config import get_settings
 from app.factory import build_pipeline, run_ingest
 from app.pipeline import Pipeline
+from app.retrieval.embedder import EmbeddingUnavailable
 from app.schemas import QueryRequest, QueryResponse
 
 NO_INDEX = "Index not built. POST /ingest or run `python cli.py ingest`."
@@ -43,7 +44,10 @@ def create_app(pipeline_factory: Callable[[], Pipeline] | None = None) -> FastAP
 
     @app.post("/query", response_model=QueryResponse)
     def query(req: QueryRequest) -> QueryResponse:
-        return pipeline().query(req)
+        try:
+            return pipeline().query(req)
+        except EmbeddingUnavailable as e:
+            raise HTTPException(status_code=503, detail=f"Embedding service unavailable, retry later ({e})")
 
     return app
 
