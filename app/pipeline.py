@@ -42,8 +42,7 @@ class Pipeline:
             resp = self._refusal(r, meta)
         else:
             context, dropped = format_context(r.chunks, self.s.max_context_tokens)
-            agent = run_agent(self.client, self.tools, load_prompt(self.s.prompts_dir, req.prompt_version), context,
-                              req.query, self.s, fault_malformed=self.s.fault_malformed_json)
+            agent = self._run_agent(context, req)
             self._fill_meta(meta, agent)
             if agent.answer is None:
                 resp = self._fallback(agent, meta)
@@ -61,6 +60,23 @@ class Pipeline:
         return resp
 
     # ------------------------------------------------------------------
+    def _run_agent(self, context: str, req: QueryRequest) -> AgentResult:
+        prompt = load_prompt(self.s.prompts_dir, req.prompt_version)
+        agent = run_agent(self.client, self.tools, prompt, context, req.query, self.s,
+                          fault_malformed=self.s.fault_malformed_json)
+        if agent.error == "output_unparseable" and not self.s.llm_reasoning:
+            # thinking-off is the cheap default; escalate once to thinking-on rather than give up
+            second = run_agent(self.client, self.tools, prompt, context, req.query,
+                               self.s.model_copy(update={"llm_reasoning": True}), fault_malformed=self.s.fault_malformed_json)
+            second.usage = agent.usage + second.usage
+            second.repair_attempts += agent.repair_attempts
+            second.parse_errors = agent.parse_errors + second.parse_errors
+            second.tool_records = agent.tool_records + second.tool_records
+            second.latency_ms += agent.latency_ms
+            second.escalated = True
+            agent = second
+        return agent
+
     def _fill_meta(self, meta: Meta, agent: AgentResult) -> None:
         u: Usage = agent.usage
         meta.llm_called = True
@@ -68,6 +84,7 @@ class Pipeline:
         meta.tokens_in, meta.tokens_out, meta.reasoning_tokens = u.prompt_tokens, u.completion_tokens, u.reasoning_tokens
         meta.est_cost_usd = estimate_cost(agent.model, u, self.s.pricing)
         meta.latency_ms["agent"] = agent.latency_ms
+        meta.escalated, meta.parse_errors = agent.escalated, agent.parse_errors
 
     def _refusal(self, r: RetrievalResult, meta: Meta) -> QueryResponse:
         missing = [f"No documents for patient {r.patient_id}" if r.gate_reason == "unknown_patient"

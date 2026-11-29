@@ -8,13 +8,13 @@
     "raw_code_acc": 1.0,
     "citation_acc": 1.0,
     "flags_acc": 1.0,
-    "verifier_clean_rate": 0.8,
-    "mean_judge_faithfulness": 5,
-    "mean_latency_ms": 10838,
-    "llm_latency_ms_mean_of_llm_cases": 13548,
+    "verifier_clean_rate": 0.9,
+    "mean_judge_faithfulness": 4.83,
+    "mean_latency_ms": 10687,
+    "llm_latency_ms_mean_of_llm_cases": 13358,
     "total_tokens_in": 28588,
-    "total_tokens_out": 18042,
-    "est_cost_usd": 0.02482,
+    "total_tokens_out": 15103,
+    "est_cost_usd": 0.02217,
     "fallback_used": 0,
     "repairs": 1
   },
@@ -36,10 +36,10 @@
       "confidence": "high",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 17142,
+      "latency_ms": 18239,
       "tokens_in": 4311,
-      "tokens_out": 1984,
-      "cost": 0.003079,
+      "tokens_out": 1330,
+      "cost": 0.00249,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,
@@ -51,8 +51,8 @@
       "raw_code_ok": true,
       "pass": true,
       "judge": {
-        "score": null,
-        "rationale": "judge error: LLMUnavailable"
+        "score": 5,
+        "rationale": "Every claim in the answer\u2014including the diagnosis, date, specific lab values, CKD stage 3a, and prescribed medications\u2014is directly supported by the cited text in C1 and C6."
       }
     },
     {
@@ -72,10 +72,10 @@
       "confidence": "high",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 7945,
+      "latency_ms": 10607,
       "tokens_in": 4403,
-      "tokens_out": 1497,
-      "cost": 0.002668,
+      "tokens_out": 1564,
+      "cost": 0.002729,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,
@@ -87,8 +87,8 @@
       "raw_code_ok": true,
       "pass": true,
       "judge": {
-        "score": null,
-        "rationale": "judge error: LLMUnavailable"
+        "score": 4,
+        "rationale": "All clinical details (diagnosis, stability, monitoring, exam/echo/labs, and medications) are directly supported by the cited sources, with only a minor imprecision in attributing 'improving' to the heart failure itself when C6 specifically describes the heart failure as 'stable' and the NT-proBNP as"
       }
     },
     {
@@ -108,10 +108,10 @@
       "confidence": "low",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 8395,
+      "latency_ms": 6974,
       "tokens_in": 4231,
-      "tokens_out": 1418,
-      "cost": 0.002546,
+      "tokens_out": 1333,
+      "cost": 0.002469,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,
@@ -124,7 +124,7 @@
       "pass": true,
       "judge": {
         "score": null,
-        "rationale": "judge error: LLMUnavailable"
+        "rationale": "judge error: KeyError"
       }
     },
     {
@@ -144,10 +144,10 @@
       "confidence": "high",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 31644,
+      "latency_ms": 27053,
       "tokens_in": 3926,
-      "tokens_out": 5742,
-      "cost": 0.006346,
+      "tokens_out": 3812,
+      "cost": 0.004609,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,
@@ -159,8 +159,8 @@
       "raw_code_ok": true,
       "pass": true,
       "judge": {
-        "score": null,
-        "rationale": "judge error: LLMUnavailable"
+        "score": 5,
+        "rationale": "Every claim is directly supported by the cited sources: C1 documents the outpatient 'r/o COPD'/'probable' diagnosis and ordered spirometry, C2 states that outpatient rule-outs are not coded but may be queried after confirmatory testing, and C4 confirms the outpatient/inpatient distinction regarding "
       }
     },
     {
@@ -170,8 +170,8 @@
         "supported",
         "insufficient_evidence"
       ],
-      "status": "insufficient_evidence",
-      "raw_status": "insufficient_evidence",
+      "status": "supported",
+      "raw_status": "supported",
       "codes": [
         null
       ],
@@ -181,30 +181,27 @@
       "flags": [
         "acute_stroke_outpatient"
       ],
-      "violations": [
-        "code_in_text_not_from_tool:I69",
-        "code_in_text_not_from_tool:Z86.73"
-      ],
-      "confidence": "low",
+      "violations": [],
+      "confidence": "high",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 24407,
+      "latency_ms": 24994,
       "tokens_in": 3560,
-      "tokens_out": 4333,
-      "cost": 0.004968,
+      "tokens_out": 4246,
+      "cost": 0.004889,
       "repairs": 1,
       "status_ok": true,
       "code_ok": true,
       "citation_ok": true,
       "flags_ok": true,
       "review_ok": true,
-      "verifier_clean": false,
+      "verifier_clean": true,
       "raw_status_ok": true,
       "raw_code_ok": true,
       "pass": true,
       "judge": {
-        "score": null,
-        "rationale": "judge error: LLMUnavailable"
+        "score": 5,
+        "rationale": "Every clinical detail cited in the answer\u2014stable assessment, residual left hand weakness, apixaban, atorvastatin, and occupational therapy referral\u2014is explicitly documented in source [C4]."
       }
     },
     {
@@ -226,10 +223,10 @@
       "confidence": "high",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 11543,
+      "latency_ms": 11299,
       "tokens_in": 4187,
-      "tokens_out": 1930,
-      "cost": 0.002993,
+      "tokens_out": 1540,
+      "cost": 0.002642,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,
@@ -241,8 +238,8 @@
       "raw_code_ok": true,
       "pass": true,
       "judge": {
-        "score": null,
-        "rationale": "judge error: LLMUnavailable"
+        "score": 5,
+        "rationale": "Every clinical detail, treatment plan element, and subjective/objective finding in the answer is explicitly documented in the cited sources C3, C4, and C6."
       }
     },
     {
@@ -258,10 +255,10 @@
       "confidence": "high",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 3539,
+      "latency_ms": 2891,
       "tokens_in": 1961,
-      "tokens_out": 559,
-      "cost": 0.001091,
+      "tokens_out": 415,
+      "cost": 0.000962,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,
@@ -274,7 +271,7 @@
       "pass": true,
       "judge": {
         "score": 5,
-        "rationale": "Every claim in the answer\u2014including the MEAT acronym expansion, the face-to-face encounter note requirement, the insufficiency of problem list/past medical history entries without active management, and the prohibition on inferring diagnoses from medications or labs\u2014is directly supported by the cite"
+        "rationale": "Every claim is directly supported by the cited sources, with the MEAT acronym expansion taken from C1 and the statements regarding problem list/past medical history support and the prohibition on inferring diagnoses from medications or lab values accurately reflecting C3."
       }
     },
     {
@@ -290,7 +287,7 @@
       "confidence": "low",
       "model": null,
       "fallback": false,
-      "latency_ms": 0,
+      "latency_ms": 1,
       "tokens_in": 0,
       "tokens_out": 0,
       "cost": 0.0,
@@ -351,10 +348,10 @@
       "confidence": "low",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 3772,
+      "latency_ms": 4814,
       "tokens_in": 2009,
-      "tokens_out": 579,
-      "cost": 0.001124,
+      "tokens_out": 863,
+      "cost": 0.001379,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,
@@ -367,7 +364,7 @@
       "pass": true,
       "judge": {
         "score": null,
-        "rationale": "judge error: LLMUnavailable"
+        "rationale": "judge error: KeyError"
       }
     }
   ]

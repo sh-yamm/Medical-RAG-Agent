@@ -1,22 +1,22 @@
 {
   "summary": {
     "cases": 10,
-    "pass_rate": 1.0,
-    "final_status_acc": 1.0,
-    "raw_status_acc": 1.0,
+    "pass_rate": 0.9,
+    "final_status_acc": 0.9,
+    "raw_status_acc": 0.9,
     "final_code_acc": 1.0,
     "raw_code_acc": 1.0,
-    "citation_acc": 1.0,
+    "citation_acc": 0.9,
     "flags_acc": 1.0,
-    "verifier_clean_rate": 0.9,
-    "mean_judge_faithfulness": 3,
-    "mean_latency_ms": 2450,
-    "llm_latency_ms_mean_of_llm_cases": 3063,
-    "total_tokens_in": 29195,
-    "total_tokens_out": 2962,
-    "est_cost_usd": 0.01142,
+    "verifier_clean_rate": 0.8,
+    "mean_judge_faithfulness": 5,
+    "mean_latency_ms": 2717,
+    "llm_latency_ms_mean_of_llm_cases": 3397,
+    "total_tokens_in": 33411,
+    "total_tokens_out": 3544,
+    "est_cost_usd": 0.01321,
     "fallback_used": 0,
-    "repairs": 0
+    "repairs": 2
   },
   "rows": [
     {
@@ -36,10 +36,10 @@
       "confidence": "high",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 4322,
+      "latency_ms": 5120,
       "tokens_in": 4311,
-      "tokens_out": 515,
-      "cost": 0.001757,
+      "tokens_out": 516,
+      "cost": 0.001758,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,
@@ -51,8 +51,8 @@
       "raw_code_ok": true,
       "pass": true,
       "judge": {
-        "score": null,
-        "rationale": "judge error: LLMUnavailable"
+        "score": 5,
+        "rationale": "Every claim in the answer\u2014including the diagnosis, assessment findings (A1c above goal, declining eGFR with albuminuria), objective lab values (HbA1c 8.1%, eGFR 52, UACR 85), and treatment plan (empagliflozin 10 mg daily, continue lisinopril)\u2014is explicitly stated in the cited sources C1 and C6."
       }
     },
     {
@@ -72,10 +72,10 @@
       "confidence": "high",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 4178,
+      "latency_ms": 3266,
       "tokens_in": 4403,
-      "tokens_out": 506,
-      "cost": 0.001776,
+      "tokens_out": 493,
+      "cost": 0.001765,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,
@@ -87,8 +87,8 @@
       "raw_code_ok": true,
       "pass": true,
       "judge": {
-        "score": 2,
-        "rationale": "The answer asserts a patient ID (P-102) and visit date (2026-03-14) that do not appear in any cited source, though all clinical details are supported."
+        "score": 5,
+        "rationale": "Every claim in the answer\u2014diagnosis, stability, NT-proBNP trend, symptoms, exam findings, labs, and medications\u2014is explicitly documented in the cited source sections (C1, C2, C6) with no unsupported assertions or contradictions."
       }
     },
     {
@@ -108,10 +108,10 @@
       "confidence": "low",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 2807,
+      "latency_ms": 2577,
       "tokens_in": 4231,
-      "tokens_out": 323,
-      "cost": 0.00156,
+      "tokens_out": 324,
+      "cost": 0.001561,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,
@@ -124,44 +124,38 @@
       "pass": true,
       "judge": {
         "score": null,
-        "rationale": "judge error: LLMUnavailable"
+        "rationale": "judge error: KeyError"
       }
     },
     {
       "id": "e04_rule_out_copd",
       "query": "Can COPD be coded for P-104?",
       "expected": "not_codeable_uncertain",
-      "status": "not_codeable_uncertain",
-      "raw_status": "not_codeable_uncertain",
-      "codes": [
-        null
-      ],
-      "raw_codes": [
-        null
-      ],
+      "status": "error_fallback",
+      "raw_status": null,
+      "codes": [],
+      "raw_codes": [],
       "flags": [],
-      "violations": [],
+      "violations": [
+        "output_unparseable"
+      ],
       "confidence": "low",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 3435,
-      "tokens_in": 3932,
-      "tokens_out": 357,
-      "cost": 0.001501,
-      "repairs": 0,
-      "status_ok": true,
+      "latency_ms": 7816,
+      "tokens_in": 8148,
+      "tokens_out": 992,
+      "cost": 0.003337,
+      "repairs": 2,
+      "status_ok": false,
       "code_ok": true,
-      "citation_ok": true,
+      "citation_ok": false,
       "flags_ok": true,
       "review_ok": true,
-      "verifier_clean": true,
-      "raw_status_ok": true,
+      "verifier_clean": false,
+      "raw_status_ok": false,
       "raw_code_ok": true,
-      "pass": true,
-      "judge": {
-        "score": null,
-        "rationale": "judge error: LLMUnavailable"
-      }
+      "pass": false
     },
     {
       "id": "e05_acute_stroke_outpatient",
@@ -182,13 +176,13 @@
         "acute_stroke_outpatient"
       ],
       "violations": [],
-      "confidence": "medium",
+      "confidence": "high",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 3268,
+      "latency_ms": 2746,
       "tokens_in": 4161,
-      "tokens_out": 401,
-      "cost": 0.001609,
+      "tokens_out": 365,
+      "cost": 0.001577,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,
@@ -201,7 +195,7 @@
       "pass": true,
       "judge": {
         "score": null,
-        "rationale": "judge error: LLMUnavailable"
+        "rationale": "judge error: KeyError"
       }
     },
     {
@@ -223,10 +217,10 @@
       "confidence": "high",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 3768,
+      "latency_ms": 3381,
       "tokens_in": 4187,
-      "tokens_out": 565,
-      "cost": 0.001765,
+      "tokens_out": 586,
+      "cost": 0.001783,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,
@@ -239,7 +233,7 @@
       "pass": true,
       "judge": {
         "score": null,
-        "rationale": "judge error: LLMUnavailable"
+        "rationale": "judge error: KeyError"
       }
     },
     {
@@ -255,7 +249,7 @@
       "confidence": "high",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 1024,
+      "latency_ms": 1151,
       "tokens_in": 1961,
       "tokens_out": 129,
       "cost": 0.000704,
@@ -271,7 +265,7 @@
       "pass": true,
       "judge": {
         "score": 5,
-        "rationale": "Every claim in the answer is directly supported by the cited source text: the expansion of MEAT and its use by risk adjustment coders match [C1], and the statement about problem-list-only conditions not supporting a diagnosis for the date of service faithfully paraphrases [C3]."
+        "rationale": "Every claim in the answer is directly supported by the cited source text: C1 supports the MEAT acronym expansion and its use as a documentation-review framework by risk adjustment coders, and C3 supports the statement that conditions appearing only in problem lists or past medical history without en"
       }
     },
     {
@@ -348,10 +342,10 @@
       "confidence": "low",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 1706,
+      "latency_ms": 1119,
       "tokens_in": 2009,
-      "tokens_out": 166,
-      "cost": 0.000752,
+      "tokens_out": 139,
+      "cost": 0.000728,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,
@@ -363,8 +357,8 @@
       "raw_code_ok": true,
       "pass": true,
       "judge": {
-        "score": 2,
-        "rationale": "The answer asserts that codes must come from 'lookup_icd10_hcc,' a specific requirement not found in any of the cited sources [C1][C3][C5], which only discuss certified coder review, MEAT findings, and documentation requirements."
+        "score": null,
+        "rationale": "judge error: KeyError"
       }
     }
   ]

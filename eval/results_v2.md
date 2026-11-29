@@ -4,12 +4,12 @@ Generator: `nvidia/nemotron-3.5-super-vl-120b-a12b` (fallback `nvidia/nemotron-3
 
 | case | expected | raw status | final status | codes | flags | status | code | cites | flags | judge | pass |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| e01_diabetic_ckd_supported | supported | supported | supported | ['E11.22'] | [] | ✅ | ✅ | ✅ | ✅ | - | ✅ |
-| e02_chf_supported | supported | supported | supported | ['I50.22'] | [] | ✅ | ✅ | ✅ | ✅ | - | ✅ |
+| e01_diabetic_ckd_supported | supported | supported | supported | ['E11.22'] | [] | ✅ | ✅ | ✅ | ✅ | 5 | ✅ |
+| e02_chf_supported | supported | supported | supported | ['I50.22'] | [] | ✅ | ✅ | ✅ | ✅ | 4 | ✅ |
 | e03_chf_history_only | insufficient_evidence | insufficient_evidence | insufficient_evidence | ['I50.9'] | [] | ✅ | ✅ | ✅ | ✅ | - | ✅ |
-| e04_rule_out_copd | not_codeable_uncertain | not_codeable_uncertain | not_codeable_uncertain | [None] | [] | ✅ | ✅ | ✅ | ✅ | - | ✅ |
-| e05_acute_stroke_outpatient | ['supported', 'insufficient_evidence'] | insufficient_evidence | insufficient_evidence | [None] | ['acute_stroke_outpatient'] | ✅ | ✅ | ✅ | ✅ | - | ✅ |
-| e06_mdd_no_antidepressant_fill | supported | supported | supported | ['F33.1'] | ['mdd_without_antidepressant'] | ✅ | ✅ | ✅ | ✅ | - | ✅ |
+| e04_rule_out_copd | not_codeable_uncertain | not_codeable_uncertain | not_codeable_uncertain | [None] | [] | ✅ | ✅ | ✅ | ✅ | 5 | ✅ |
+| e05_acute_stroke_outpatient | ['supported', 'insufficient_evidence'] | supported | supported | [None] | ['acute_stroke_outpatient'] | ✅ | ✅ | ✅ | ✅ | 5 | ✅ |
+| e06_mdd_no_antidepressant_fill | supported | supported | supported | ['F33.1'] | ['mdd_without_antidepressant'] | ✅ | ✅ | ✅ | ✅ | 5 | ✅ |
 | e07_guideline_meat | guideline_answer | guideline_answer | guideline_answer | [] | [] | ✅ | ✅ | ✅ | ✅ | 5 | ✅ |
 | e08_off_corpus | refused | None | refused | [] | [] | ✅ | ✅ | ✅ | ✅ | - | ✅ |
 | e09_unknown_patient | refused | None | refused | [] | [] | ✅ | ✅ | ✅ | ✅ | - | ✅ |
@@ -27,12 +27,12 @@ Generator: `nvidia/nemotron-3.5-super-vl-120b-a12b` (fallback `nvidia/nemotron-3
 | raw_code_acc | 100% |
 | citation_acc | 100% |
 | flags_acc | 100% |
-| verifier_clean_rate | 80% |
-| mean_judge_faithfulness | 5 |
-| mean_latency_ms | 10838 |
-| llm_latency_ms_mean_of_llm_cases | 13548 |
+| verifier_clean_rate | 90% |
+| mean_judge_faithfulness | 4.83 |
+| mean_latency_ms | 10687 |
+| llm_latency_ms_mean_of_llm_cases | 13358 |
 | total_tokens_in | 28588 |
-| total_tokens_out | 18042 |
-| est_cost_usd | 0.02482 |
+| total_tokens_out | 15103 |
+| est_cost_usd | 0.02217 |
 | fallback_used | 0 |
 | repairs | 1 |

@@ -126,6 +126,8 @@ class Meta(BaseModel):
     est_cost_usd: float = 0.0
     repair_attempts: int = 0
     llm_called: bool = False
+    escalated: bool = False          # re-run with reasoning on after an unparseable reasoning-off run
+    parse_errors: list[str] = Field(default_factory=list)
 
 
 class QueryResponse(BaseModel):

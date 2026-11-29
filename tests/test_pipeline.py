@@ -84,3 +84,24 @@ def test_estimate_cost():
     pricing = {"m": (1.0, 2.0)}
     assert estimate_cost("m", Usage(1_000_000, 500_000, 0), pricing) == pytest.approx(2.0)
     assert estimate_cost("unknown", Usage(10, 10, 0), pricing) == 0.0
+
+
+def test_unparseable_without_reasoning_escalates_once_with_reasoning(store, tmp_path):
+    p, _ = make(store, [], tmp_path)
+    p.s = p.s.model_copy(update={"llm_reasoning": False})
+    q = QueryRequest(query="Is chronic systolic heart failure supported for P-102?")
+    ap = next(sc.label for sc in p.retrieve_only(q).chunks if sc.chunk.chunk_id == "P-102#assessment-and-plan-0")
+    p.client = ScriptedChatClient([reply("not json"), reply("still not json"), reply("nope"),  # reasoning off: 1 + 2 repairs
+                                   reply(chf_answer(ap))])                                   # escalated run
+    r = p.query(q)
+    assert r.status.value == "supported" and r.meta.escalated
+    assert p.client.calls[3]["reasoning"] is True and all(c["reasoning"] is False for c in p.client.calls[:3])
+    assert r.meta.tokens_in == 400 and r.meta.repair_attempts == 2   # usage of both runs is counted
+    assert r.meta.parse_errors and all(len(e) <= 200 for e in r.meta.parse_errors)
+
+
+def test_unparseable_with_reasoning_does_not_escalate(store, tmp_path):
+    p, _ = make(store, [reply("x"), reply("y"), reply("z")], tmp_path)
+    r = p.query(QueryRequest(query="Is chronic systolic heart failure supported for P-102?"))
+    assert r.status.value == "error_fallback" and not r.meta.escalated and len(p.client.calls) == 3
+    assert r.meta.parse_errors

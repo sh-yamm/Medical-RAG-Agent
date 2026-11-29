@@ -29,6 +29,8 @@ class AgentResult:
     turns: int = 0
     error: str | None = None
     latency_ms: int = 0
+    parse_errors: list[str] = field(default_factory=list)  # error text only, never model content
+    escalated: bool = False
 
 
 def format_context(chunks: list[ScoredChunk], max_tokens: int) -> tuple[str, list[str]]:
@@ -98,6 +100,7 @@ def run_agent(client: ChatClient, tools: ToolRegistry, system_prompt: str, conte
                 res.answer = parse_answer(final)
                 break
             except ParseError as e:
+                res.parse_errors += [str(x)[:200] for x in e.errors[:3]]
                 if res.repair_attempts >= settings.max_repairs:
                     res.error = "output_unparseable"
                     break

@@ -100,3 +100,12 @@ def test_reasoning_setting_off_applies_to_all_calls():
     client = ScriptedChatClient([reply(tool_calls=[tool_call("lookup_icd10_hcc", '{"term": "chf"}')]), reply(GOOD)])
     run_agent(client, TOOLS, "SYSTEM", "[C1] text", "q", s)
     assert [c["reasoning"] for c in client.calls] == [False, False]
+
+
+def test_judge_runs_with_thinking_off():
+    # measured: with thinking on, mistral-large-4 spent 2,999 of 3,000 tokens reasoning and returned "" (KeyError)
+    from eval.judge import judge_faithfulness
+
+    client = ScriptedChatClient([reply('{"score": 4, "rationale": "ok"}')])
+    assert judge_faithfulness(client, "judge", "CHF [C1]", [("C1", "CHF stable")])["score"] == 4
+    assert client.calls[0]["reasoning"] is False
