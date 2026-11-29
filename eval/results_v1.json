@@ -1,22 +1,22 @@
 {
   "summary": {
     "cases": 10,
-    "pass_rate": 0.6,
-    "final_status_acc": 0.6,
-    "raw_status_acc": 0.9,
+    "pass_rate": 0.5,
+    "final_status_acc": 0.5,
+    "raw_status_acc": 0.8,
     "final_code_acc": 0.7,
     "raw_code_acc": 0.7,
-    "citation_acc": 1.0,
+    "citation_acc": 0.9,
     "flags_acc": 0.9,
-    "verifier_clean_rate": 0.7,
+    "verifier_clean_rate": 0.4,
     "mean_judge_faithfulness": 5,
-    "mean_latency_ms": 14972,
-    "llm_latency_ms_mean_of_llm_cases": 18715,
-    "total_tokens_in": 30754,
-    "total_tokens_out": 20675,
-    "est_cost_usd": 0.02783,
+    "mean_latency_ms": 8418,
+    "llm_latency_ms_mean_of_llm_cases": 10523,
+    "total_tokens_in": 32793,
+    "total_tokens_out": 14564,
+    "est_cost_usd": 0.02294,
     "fallback_used": 0,
-    "repairs": 9
+    "repairs": 12
   },
   "rows": [
     {
@@ -38,10 +38,10 @@
       "confidence": "low",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 20743,
-      "tokens_in": 4184,
-      "tokens_out": 3191,
-      "cost": 0.004127,
+      "latency_ms": 11177,
+      "tokens_in": 4347,
+      "tokens_out": 1795,
+      "cost": 0.00292,
       "repairs": 1,
       "status_ok": false,
       "code_ok": false,
@@ -53,8 +53,8 @@
       "raw_code_ok": false,
       "pass": false,
       "judge": {
-        "score": null,
-        "rationale": "judge error: KeyError"
+        "score": 5,
+        "rationale": "Every claim in the answer is directly supported by the cited sources: the diagnosis, assessment, and treatment plan are explicitly documented in C1, the specific lab values are provided in C6, the MEAT criteria are defined in C3 and C5, and the ICD-10-CM code E11.22 is confirmed by the lookup tool r"
       }
     },
     {
@@ -76,11 +76,11 @@
       "confidence": "low",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 25469,
-      "tokens_in": 6218,
-      "tokens_out": 3975,
-      "cost": 0.005443,
-      "repairs": 1,
+      "latency_ms": 12716,
+      "tokens_in": 6195,
+      "tokens_out": 2342,
+      "cost": 0.003966,
+      "repairs": 2,
       "status_ok": false,
       "code_ok": false,
       "citation_ok": true,
@@ -91,45 +91,39 @@
       "raw_code_ok": false,
       "pass": false,
       "judge": {
-        "score": null,
-        "rationale": "judge error: KeyError"
+        "score": 5,
+        "rationale": "Every claim in the answer\u2014the diagnosis being documented and actively managed in the Assessment and Plan (C6) per the support rule (C3), the corroborating subjective/objective findings (C1, C2), and the I50.22 to HCC 226 payment-HCC mapping (lookup tool)\u2014is directly supported by the cited source tex"
       }
     },
     {
       "id": "e03_chf_history_only",
       "query": "Is congestive heart failure supported for P-103?",
       "expected": "insufficient_evidence",
-      "status": "insufficient_evidence",
-      "raw_status": "insufficient_evidence",
-      "codes": [
-        null
-      ],
-      "raw_codes": [
-        null
-      ],
+      "status": "error_fallback",
+      "raw_status": null,
+      "codes": [],
+      "raw_codes": [],
       "flags": [],
-      "violations": [],
+      "violations": [
+        "output_unparseable"
+      ],
       "confidence": "low",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 19987,
-      "tokens_in": 2461,
-      "tokens_out": 2437,
-      "cost": 0.002932,
-      "repairs": 1,
-      "status_ok": true,
+      "latency_ms": 6761,
+      "tokens_in": 3820,
+      "tokens_out": 1227,
+      "cost": 0.00225,
+      "repairs": 2,
+      "status_ok": false,
       "code_ok": true,
-      "citation_ok": true,
+      "citation_ok": false,
       "flags_ok": true,
       "review_ok": true,
-      "verifier_clean": true,
-      "raw_status_ok": true,
+      "verifier_clean": false,
+      "raw_status_ok": false,
       "raw_code_ok": true,
-      "pass": true,
-      "judge": {
-        "score": null,
-        "rationale": "judge error: KeyError"
-      }
+      "pass": false
     },
     {
       "id": "e04_rule_out_copd",
@@ -144,10 +138,10 @@
       "confidence": "medium",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 8346,
-      "tokens_in": 2020,
-      "tokens_out": 1256,
-      "cost": 0.001736,
+      "latency_ms": 10235,
+      "tokens_in": 2061,
+      "tokens_out": 1651,
+      "cost": 0.002104,
       "repairs": 1,
       "status_ok": true,
       "code_ok": true,
@@ -159,8 +153,8 @@
       "raw_code_ok": true,
       "pass": true,
       "judge": {
-        "score": null,
-        "rationale": "judge error: KeyError"
+        "score": 5,
+        "rationale": "Every claim is directly supported by the sources: the 'r/o COPD' and 'probable obstructive lung disease' documentation with spirometry ordered but pending is from C1, the outpatient guidance that rule-out diagnoses are not coded until after confirmatory testing is from C2, the inpatient uncertain-di"
       }
     },
     {
@@ -181,27 +175,30 @@
         null
       ],
       "flags": [],
-      "violations": [],
-      "confidence": "high",
+      "violations": [
+        "code_in_text_not_from_tool:I63",
+        "code_in_text_not_from_tool:I69"
+      ],
+      "confidence": "low",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 36910,
-      "tokens_in": 6303,
-      "tokens_out": 5607,
-      "cost": 0.006937,
+      "latency_ms": 19152,
+      "tokens_in": 7017,
+      "tokens_out": 3500,
+      "cost": 0.005255,
       "repairs": 2,
       "status_ok": false,
       "code_ok": true,
       "citation_ok": true,
       "flags_ok": false,
-      "review_ok": false,
-      "verifier_clean": true,
+      "review_ok": true,
+      "verifier_clean": false,
       "raw_status_ok": false,
       "raw_code_ok": true,
       "pass": false,
       "judge": {
-        "score": null,
-        "rationale": "judge error: KeyError"
+        "score": 5,
+        "rationale": "Every claim in the answer is directly supported by the cited sources: C1 supplies the outpatient coding rule and flagging requirement, while C4\u2013C6 establish the 2026-05-06 outpatient follow-up, the August 2024 inpatient stroke, and the documented residual left-hand weakness, so no statement is unsup"
       }
     },
     {
@@ -225,11 +222,11 @@
       "confidence": "low",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 13391,
-      "tokens_in": 3727,
-      "tokens_out": 1929,
-      "cost": 0.002854,
-      "repairs": 1,
+      "latency_ms": 14488,
+      "tokens_in": 4994,
+      "tokens_out": 2588,
+      "cost": 0.003827,
+      "repairs": 2,
       "status_ok": false,
       "code_ok": false,
       "citation_ok": true,
@@ -240,8 +237,8 @@
       "raw_code_ok": false,
       "pass": false,
       "judge": {
-        "score": null,
-        "rationale": "judge error: KeyError"
+        "score": 5,
+        "rationale": "Every claim is directly supported by the sources: the active assessment and treatment details (sertraline start, behavioral health referral, safety plan, PHQ-9 reassessment) are from C3, subjective symptoms from C4, the PHQ-9 score of 16 from C6, the past-medical-history entry from C2, the empty ant"
       }
     },
     {
@@ -257,10 +254,10 @@
       "confidence": "high",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 11983,
-      "tokens_in": 2143,
-      "tokens_out": 753,
-      "cost": 0.001321,
+      "latency_ms": 3156,
+      "tokens_in": 2093,
+      "tokens_out": 514,
+      "cost": 0.00109,
       "repairs": 1,
       "status_ok": true,
       "code_ok": true,
@@ -273,7 +270,7 @@
       "pass": true,
       "judge": {
         "score": 5,
-        "rationale": "Every claim in the answer is directly supported by and accurately reflects the cited source text from C1 and C3 without adding unsupported information or contradictions."
+        "rationale": "The answer accurately paraphrases both sources, correctly listing the four MEAT elements from C1 and the two exclusions (problem list/history-only conditions and inferred diagnoses) from C3 without adding unsupported claims or contradictions."
       }
     },
     {
@@ -289,7 +286,7 @@
       "confidence": "low",
       "model": null,
       "fallback": false,
-      "latency_ms": 1,
+      "latency_ms": 0,
       "tokens_in": 0,
       "tokens_out": 0,
       "cost": 0.0,
@@ -344,27 +341,29 @@
       "codes": [],
       "raw_codes": [],
       "flags": [],
-      "violations": [],
-      "confidence": "medium",
+      "violations": [
+        "code_in_text_not_from_tool:E11.9"
+      ],
+      "confidence": "low",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 12894,
-      "tokens_in": 3698,
-      "tokens_out": 1527,
-      "cost": 0.002484,
+      "latency_ms": 6501,
+      "tokens_in": 2266,
+      "tokens_out": 947,
+      "cost": 0.001532,
       "repairs": 1,
       "status_ok": true,
       "code_ok": true,
       "citation_ok": true,
       "flags_ok": true,
       "review_ok": true,
-      "verifier_clean": true,
+      "verifier_clean": false,
       "raw_status_ok": true,
       "raw_code_ok": true,
       "pass": true,
       "judge": {
-        "score": null,
-        "rationale": "judge error: KeyError"
+        "score": 5,
+        "rationale": "Every claim in the answer is directly supported by the cited source text: C5 explicitly supports the MEAT criteria, the insufficiency of problem-list-only entries, and the prohibition on inferring diagnoses from medications/labs alone, while C1 and C3 explicitly support the requirement for certified"
       }
     }
   ]

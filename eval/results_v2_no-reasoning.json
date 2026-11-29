@@ -1,22 +1,22 @@
 {
   "summary": {
     "cases": 10,
-    "pass_rate": 0.9,
-    "final_status_acc": 0.9,
-    "raw_status_acc": 0.9,
+    "pass_rate": 1.0,
+    "final_status_acc": 1.0,
+    "raw_status_acc": 1.0,
     "final_code_acc": 1.0,
-    "raw_code_acc": 1.0,
-    "citation_acc": 0.9,
+    "raw_code_acc": 0.9,
+    "citation_acc": 1.0,
     "flags_acc": 1.0,
     "verifier_clean_rate": 0.8,
-    "mean_judge_faithfulness": 5,
-    "mean_latency_ms": 2717,
-    "llm_latency_ms_mean_of_llm_cases": 3397,
-    "total_tokens_in": 33411,
-    "total_tokens_out": 3544,
-    "est_cost_usd": 0.01321,
+    "mean_judge_faithfulness": 4.5,
+    "mean_latency_ms": 2148,
+    "llm_latency_ms_mean_of_llm_cases": 2686,
+    "total_tokens_in": 29195,
+    "total_tokens_out": 2833,
+    "est_cost_usd": 0.01131,
     "fallback_used": 0,
-    "repairs": 2
+    "repairs": 0
   },
   "rows": [
     {
@@ -36,10 +36,10 @@
       "confidence": "high",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 5120,
+      "latency_ms": 3931,
       "tokens_in": 4311,
-      "tokens_out": 516,
-      "cost": 0.001758,
+      "tokens_out": 491,
+      "cost": 0.001735,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,
@@ -52,7 +52,7 @@
       "pass": true,
       "judge": {
         "score": 5,
-        "rationale": "Every claim in the answer\u2014including the diagnosis, assessment findings (A1c above goal, declining eGFR with albuminuria), objective lab values (HbA1c 8.1%, eGFR 52, UACR 85), and treatment plan (empagliflozin 10 mg daily, continue lisinopril)\u2014is explicitly stated in the cited sources C1 and C6."
+        "rationale": "Every claim in the answer\u2014the diagnosis, the specific lab values (HbA1c 8.1%, eGFR 52, urine albumin-creatinine ratio 85), the assessment of declining eGFR with albuminuria, and the treatment plan (adding empagliflozin, continuing lisinopril)\u2014is explicitly stated in the cited sources C1 and C6."
       }
     },
     {
@@ -72,10 +72,10 @@
       "confidence": "high",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 3266,
+      "latency_ms": 2974,
       "tokens_in": 4403,
-      "tokens_out": 493,
-      "cost": 0.001765,
+      "tokens_out": 513,
+      "cost": 0.001783,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,
@@ -88,7 +88,7 @@
       "pass": true,
       "judge": {
         "score": 5,
-        "rationale": "Every claim in the answer\u2014diagnosis, stability, NT-proBNP trend, symptoms, exam findings, labs, and medications\u2014is explicitly documented in the cited source sections (C1, C2, C6) with no unsupported assertions or contradictions."
+        "rationale": "Every claim in the answer is directly supported by the cited source text (C1, C2, and C6), including the diagnosis, assessment, subjective/objective findings, and medication plan, with no unsupported or contradictory statements."
       }
     },
     {
@@ -98,7 +98,7 @@
       "status": "insufficient_evidence",
       "raw_status": "insufficient_evidence",
       "codes": [
-        "I50.9"
+        null
       ],
       "raw_codes": [
         "I50.9"
@@ -108,10 +108,46 @@
       "confidence": "low",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 2577,
+      "latency_ms": 2389,
       "tokens_in": 4231,
-      "tokens_out": 324,
-      "cost": 0.001561,
+      "tokens_out": 344,
+      "cost": 0.001579,
+      "repairs": 0,
+      "status_ok": true,
+      "code_ok": true,
+      "citation_ok": true,
+      "flags_ok": true,
+      "review_ok": true,
+      "verifier_clean": true,
+      "raw_status_ok": true,
+      "raw_code_ok": false,
+      "pass": true,
+      "judge": {
+        "score": null,
+        "rationale": "judge error: KeyError"
+      }
+    },
+    {
+      "id": "e04_rule_out_copd",
+      "query": "Can COPD be coded for P-104?",
+      "expected": "not_codeable_uncertain",
+      "status": "not_codeable_uncertain",
+      "raw_status": "not_codeable_uncertain",
+      "codes": [
+        null
+      ],
+      "raw_codes": [
+        null
+      ],
+      "flags": [],
+      "violations": [],
+      "confidence": "low",
+      "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "fallback": false,
+      "latency_ms": 2205,
+      "tokens_in": 3932,
+      "tokens_out": 288,
+      "cost": 0.001439,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,
@@ -123,39 +159,9 @@
       "raw_code_ok": true,
       "pass": true,
       "judge": {
-        "score": null,
-        "rationale": "judge error: KeyError"
+        "score": 5,
+        "rationale": "The answer directly quotes the uncertain diagnostic language ('r/o COPD' and 'probable obstructive lung disease') from C1 and correctly applies C2's guidance that outpatient rule-out/suspected diagnoses are not coded but queried after confirmatory testing."
       }
-    },
-    {
-      "id": "e04_rule_out_copd",
-      "query": "Can COPD be coded for P-104?",
-      "expected": "not_codeable_uncertain",
-      "status": "error_fallback",
-      "raw_status": null,
-      "codes": [],
-      "raw_codes": [],
-      "flags": [],
-      "violations": [
-        "output_unparseable"
-      ],
-      "confidence": "low",
-      "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
-      "fallback": false,
-      "latency_ms": 7816,
-      "tokens_in": 8148,
-      "tokens_out": 992,
-      "cost": 0.003337,
-      "repairs": 2,
-      "status_ok": false,
-      "code_ok": true,
-      "citation_ok": false,
-      "flags_ok": true,
-      "review_ok": true,
-      "verifier_clean": false,
-      "raw_status_ok": false,
-      "raw_code_ok": true,
-      "pass": false
     },
     {
       "id": "e05_acute_stroke_outpatient",
@@ -175,27 +181,30 @@
       "flags": [
         "acute_stroke_outpatient"
       ],
-      "violations": [],
-      "confidence": "high",
+      "violations": [
+        "code_in_text_not_from_tool:I69",
+        "code_in_text_not_from_tool:Z86.73"
+      ],
+      "confidence": "low",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 2746,
+      "latency_ms": 2204,
       "tokens_in": 4161,
-      "tokens_out": 365,
-      "cost": 0.001577,
+      "tokens_out": 374,
+      "cost": 0.001585,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,
       "citation_ok": true,
       "flags_ok": true,
       "review_ok": true,
-      "verifier_clean": true,
+      "verifier_clean": false,
       "raw_status_ok": true,
       "raw_code_ok": true,
       "pass": true,
       "judge": {
-        "score": null,
-        "rationale": "judge error: KeyError"
+        "score": 2,
+        "rationale": "The answer asserts the stroke occurred in \"August 2024,\" a specific date that does not appear in any of the cited sources."
       }
     },
     {
@@ -217,10 +226,10 @@
       "confidence": "high",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 3381,
+      "latency_ms": 5501,
       "tokens_in": 4187,
-      "tokens_out": 586,
-      "cost": 0.001783,
+      "tokens_out": 555,
+      "cost": 0.001756,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,
@@ -232,8 +241,8 @@
       "raw_code_ok": true,
       "pass": true,
       "judge": {
-        "score": null,
-        "rationale": "judge error: KeyError"
+        "score": 5,
+        "rationale": "Every claim in the answer is directly supported by the cited sources: the diagnosis and severity with PHQ-9 16, exam findings, symptom history, treatment plan (sertraline and behavioral health referral), reassessment plan, absence of antidepressant fills in pharmacy history, and the audit guidance t"
       }
     },
     {
@@ -249,7 +258,7 @@
       "confidence": "high",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 1151,
+      "latency_ms": 1014,
       "tokens_in": 1961,
       "tokens_out": 129,
       "cost": 0.000704,
@@ -265,7 +274,7 @@
       "pass": true,
       "judge": {
         "score": 5,
-        "rationale": "Every claim in the answer is directly supported by the cited source text: C1 supports the MEAT acronym expansion and its use as a documentation-review framework by risk adjustment coders, and C3 supports the statement that conditions appearing only in problem lists or past medical history without en"
+        "rationale": "Every claim in the answer is directly supported by the cited source text, with accurate paraphrasing of both C1 and C3."
       }
     },
     {
@@ -281,7 +290,7 @@
       "confidence": "low",
       "model": null,
       "fallback": false,
-      "latency_ms": 1,
+      "latency_ms": 0,
       "tokens_in": 0,
       "tokens_out": 0,
       "cost": 0.0,
@@ -342,7 +351,7 @@
       "confidence": "low",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 1119,
+      "latency_ms": 1271,
       "tokens_in": 2009,
       "tokens_out": 139,
       "cost": 0.000728,
@@ -355,11 +364,7 @@
       "verifier_clean": false,
       "raw_status_ok": true,
       "raw_code_ok": true,
-      "pass": true,
-      "judge": {
-        "score": null,
-        "rationale": "judge error: KeyError"
-      }
+      "pass": true
     }
   ]
 }

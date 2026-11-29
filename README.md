@@ -16,7 +16,7 @@ Built for the RAAPID Applied AI Engineer take-home. Docs: [architecture note](do
 ```
 INGEST  corpus/*.md ─► PHI scrub ─► SOAP-section chunker ─► nemotron-3.5-embed-8b ─► FAISS (cosine) + BM25
 QUERY   request ─► hybrid retrieval (dense ⊕ BM25, RRF) scoped to patient + guidelines
-        ─► GATE 1: unknown patient / off-corpus / patient missing ─► REFUSED (no LLM call, $0)
+        ─► GATE 1: unknown patient / no note on that DOS / off-corpus / patient missing ─► REFUSED (no LLM call, $0)
         ─► agent loop (nemotron-3.5-super-120b, fallback lightning-30b) ⇄ tools:
                lookup_icd10_hcc(term)            check_medication_history(patient, class)
         ─► strip <think> ─► extract last JSON object ─► Pydantic ─► repair ×2 ─► fallback

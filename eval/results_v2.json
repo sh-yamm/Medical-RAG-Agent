@@ -5,16 +5,16 @@
     "final_status_acc": 1.0,
     "raw_status_acc": 1.0,
     "final_code_acc": 1.0,
-    "raw_code_acc": 1.0,
+    "raw_code_acc": 0.9,
     "citation_acc": 1.0,
     "flags_acc": 1.0,
     "verifier_clean_rate": 0.9,
-    "mean_judge_faithfulness": 4.83,
-    "mean_latency_ms": 10687,
-    "llm_latency_ms_mean_of_llm_cases": 13358,
-    "total_tokens_in": 28588,
-    "total_tokens_out": 15103,
-    "est_cost_usd": 0.02217,
+    "mean_judge_faithfulness": 5,
+    "mean_latency_ms": 9812,
+    "llm_latency_ms_mean_of_llm_cases": 12265,
+    "total_tokens_in": 28886,
+    "total_tokens_out": 17942,
+    "est_cost_usd": 0.02481,
     "fallback_used": 0,
     "repairs": 1
   },
@@ -36,10 +36,10 @@
       "confidence": "high",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 18239,
-      "tokens_in": 4311,
-      "tokens_out": 1330,
-      "cost": 0.00249,
+      "latency_ms": 9873,
+      "tokens_in": 4373,
+      "tokens_out": 1823,
+      "cost": 0.002953,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,
@@ -52,7 +52,7 @@
       "pass": true,
       "judge": {
         "score": 5,
-        "rationale": "Every claim in the answer\u2014including the diagnosis, date, specific lab values, CKD stage 3a, and prescribed medications\u2014is directly supported by the cited text in C1 and C6."
+        "rationale": "Every claim in the answer\u2014the diagnosis, provider assessment, monitoring of A1c/eGFR/albuminuria trends, lab evaluation, and treatment with empagliflozin and lisinopril\u2014is explicitly documented in sources C1 and C6."
       }
     },
     {
@@ -72,10 +72,10 @@
       "confidence": "high",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 10607,
+      "latency_ms": 6708,
       "tokens_in": 4403,
-      "tokens_out": 1564,
-      "cost": 0.002729,
+      "tokens_out": 1265,
+      "cost": 0.002459,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,
@@ -87,8 +87,8 @@
       "raw_code_ok": true,
       "pass": true,
       "judge": {
-        "score": 4,
-        "rationale": "All clinical details (diagnosis, stability, monitoring, exam/echo/labs, and medications) are directly supported by the cited sources, with only a minor imprecision in attributing 'improving' to the heart failure itself when C6 specifically describes the heart failure as 'stable' and the NT-proBNP as"
+        "score": 5,
+        "rationale": "Every claim in the answer\u2014the diagnosis, stability, improving NT-proBNP, stable exertional dyspnea, daily weight monitoring, LVEF 35%, NT-proBNP 640 pg/mL, and the medication regimen\u2014is explicitly stated in the cited sources C1, C2, and C6."
       }
     },
     {
@@ -98,7 +98,7 @@
       "status": "insufficient_evidence",
       "raw_status": "insufficient_evidence",
       "codes": [
-        "I50.9"
+        null
       ],
       "raw_codes": [
         "I50.9"
@@ -108,10 +108,10 @@
       "confidence": "low",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 6974,
+      "latency_ms": 10280,
       "tokens_in": 4231,
-      "tokens_out": 1333,
-      "cost": 0.002469,
+      "tokens_out": 1847,
+      "cost": 0.002932,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,
@@ -120,7 +120,7 @@
       "review_ok": true,
       "verifier_clean": true,
       "raw_status_ok": true,
-      "raw_code_ok": true,
+      "raw_code_ok": false,
       "pass": true,
       "judge": {
         "score": null,
@@ -144,10 +144,10 @@
       "confidence": "high",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 27053,
-      "tokens_in": 3926,
-      "tokens_out": 3812,
-      "cost": 0.004609,
+      "latency_ms": 9401,
+      "tokens_in": 1901,
+      "tokens_out": 2003,
+      "cost": 0.002373,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,
@@ -160,7 +160,7 @@
       "pass": true,
       "judge": {
         "score": 5,
-        "rationale": "Every claim is directly supported by the cited sources: C1 documents the outpatient 'r/o COPD'/'probable' diagnosis and ordered spirometry, C2 states that outpatient rule-outs are not coded but may be queried after confirmatory testing, and C4 confirms the outpatient/inpatient distinction regarding "
+        "rationale": "The answer accurately quotes C1's 'r/o COPD' and 'probable obstructive lung disease' language and notes spirometry is ordered but pending, and correctly applies C2's guidance that rule-out/suspected diagnoses are not coded as confirmed in the outpatient setting before confirmatory testing."
       }
     },
     {
@@ -170,8 +170,8 @@
         "supported",
         "insufficient_evidence"
       ],
-      "status": "supported",
-      "raw_status": "supported",
+      "status": "insufficient_evidence",
+      "raw_status": "insufficient_evidence",
       "codes": [
         null
       ],
@@ -182,13 +182,13 @@
         "acute_stroke_outpatient"
       ],
       "violations": [],
-      "confidence": "high",
+      "confidence": "medium",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 24994,
-      "tokens_in": 3560,
-      "tokens_out": 4246,
-      "cost": 0.004889,
+      "latency_ms": 45737,
+      "tokens_in": 5825,
+      "tokens_out": 7725,
+      "cost": 0.0087,
       "repairs": 1,
       "status_ok": true,
       "code_ok": true,
@@ -201,7 +201,7 @@
       "pass": true,
       "judge": {
         "score": 5,
-        "rationale": "Every clinical detail cited in the answer\u2014stable assessment, residual left hand weakness, apixaban, atorvastatin, and occupational therapy referral\u2014is explicitly documented in source [C4]."
+        "rationale": "Every claim in the answer\u2014that C4 documents the acute stroke as stable with residual left hand weakness in the Assessment and Plan, that C1 requires flagging acute stroke codes on outpatient follow-up visits, and that C2 states conditions lacking MEAT are generally unsupported\u2014is directly and accura"
       }
     },
     {
@@ -223,10 +223,10 @@
       "confidence": "high",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 11299,
-      "tokens_in": 4187,
-      "tokens_out": 1540,
-      "cost": 0.002642,
+      "latency_ms": 8198,
+      "tokens_in": 4183,
+      "tokens_out": 1606,
+      "cost": 0.0027,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,
@@ -238,8 +238,8 @@
       "raw_code_ok": true,
       "pass": true,
       "judge": {
-        "score": 5,
-        "rationale": "Every clinical detail, treatment plan element, and subjective/objective finding in the answer is explicitly documented in the cited sources C3, C4, and C6."
+        "score": null,
+        "rationale": "judge error: KeyError"
       }
     },
     {
@@ -255,10 +255,10 @@
       "confidence": "high",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 2891,
+      "latency_ms": 2623,
       "tokens_in": 1961,
-      "tokens_out": 415,
-      "cost": 0.000962,
+      "tokens_out": 458,
+      "cost": 0.001001,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,
@@ -271,7 +271,7 @@
       "pass": true,
       "judge": {
         "score": 5,
-        "rationale": "Every claim is directly supported by the cited sources, with the MEAT acronym expansion taken from C1 and the statements regarding problem list/past medical history support and the prohibition on inferring diagnoses from medications or lab values accurately reflecting C3."
+        "rationale": "All claims in the answer are directly supported by the cited source text [C1] and [C3], with no unsupported statements or contradictions."
       }
     },
     {
@@ -348,10 +348,10 @@
       "confidence": "low",
       "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "fallback": false,
-      "latency_ms": 4814,
+      "latency_ms": 5306,
       "tokens_in": 2009,
-      "tokens_out": 863,
-      "cost": 0.001379,
+      "tokens_out": 1215,
+      "cost": 0.001696,
       "repairs": 0,
       "status_ok": true,
       "code_ok": true,

@@ -18,7 +18,11 @@ status, answer, conditions, citations, missing_information, self_confidence."
 | **Codes lost.** The tool was called and returned I50.22, but the code sat in the invented `icd10` field; after repair the field was dropped, so final codes were `null`. | e01, e02, e06 `codes [None]`. |
 | **Status semantics unclear.** A patient question about an acute stroke came back as `guideline_answer`. | e05 raw + final `guideline_answer`. |
 
-Result: **6/10 pass**, raw status accuracy 90 %, final 60 %, code accuracy 70 %, 9 repairs.
+First run: **6/10 pass**, raw status accuracy 90 %, final 60 %, code accuracy 70 %, 9 repairs.
+
+Re-run on the final code (`eval/results_v1.json`): **5/10 pass**, raw status 80 %, final 50 %, code 70 %, 12 repairs. e03 now ends in
+`error_fallback` because two repairs could not produce valid JSON. The failure pattern is the same; v1's schema problems are not
+deterministic.
 
 ## v2 — what changed and why
 
@@ -33,8 +37,16 @@ Result: **6/10 pass**, raw status accuracy 90 %, final 60 %, code accuracy 70 %,
 
 ### Effect (eval/results_v2.md)
 
-**10/10 pass**, raw and final status accuracy 100 %, code accuracy 100 %, 1 repair (down from 9),
-mean judge faithfulness 5/5, fewer tokens (26.6k vs 30.8k input, 16.2k vs 20.7k output for the 10 cases).
+Final code, two runs with reasoning on (`eval/runs/v2_reasoning-on_run{1,2}.json`):
+
+- **10/10 pass in both runs.**
+- Raw and final status accuracy 100 %.
+- Final code accuracy 100 %. Raw code accuracy is 90 %: the model still attaches I50.9 to past-history-only CHF (e03), and the verifier removes it.
+- 0 and 1 repairs (v1: 9–12).
+- Judge faithfulness 5.0 in both runs (n = 3 and 5).
+- 27.2k / 28.9k input and 16.7k / 17.9k output tokens for the 10 cases.
+
+With reasoning off (`--no-reasoning`), both runs also pass 10/10, with about 2.8k output tokens.
 
 ### Not a prompt problem: two pipeline bugs found while evaluating v2
 
