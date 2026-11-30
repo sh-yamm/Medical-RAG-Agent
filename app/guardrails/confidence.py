@@ -45,11 +45,16 @@ def score_confidence(retrieval: RetrievalResult, outcome: VerifyOutcome, repair_
     return Confidence(level=level, score=score, reasons=reasons)
 
 
-def human_review(outcome: VerifyOutcome, confidence: Confidence) -> HumanReview:
+def human_review(outcome: VerifyOutcome, confidence: Confidence, tool_records=()) -> HumanReview:
     a = outcome.answer
     reasons: list[str] = []
     if any(c.icd10_code for c in a.conditions):
         reasons.append(SIGN_OFF)
+    for t in tool_records:
+        if t.status != "ok":  # a failed lookup means the answer is incomplete, never "no review needed"
+            reasons.append(f"tool {t.name} failed ({t.status}); verify manually")
+    if any(c.status == ResponseStatus.supported and not c.icd10_code for c in a.conditions):
+        reasons.append("supported condition has no code from the lookup tool; coder must assign it")
     for flag in outcome.risk_flags:
         reasons.append(f"high-risk pattern flagged: {flag}")
     if confidence.level == "low":
@@ -58,4 +63,5 @@ def human_review(outcome: VerifyOutcome, confidence: Confidence) -> HumanReview:
         reasons.append("model output contained ungrounded content that was removed")
     if a.status in (ResponseStatus.insufficient_evidence, ResponseStatus.not_codeable_uncertain) and a.conditions:
         reasons.append("consider a provider query before coding")
+    reasons = list(dict.fromkeys(reasons))  # a timed-out tool retried with a new term would repeat its reason
     return HumanReview(required=bool(reasons), reasons=reasons)

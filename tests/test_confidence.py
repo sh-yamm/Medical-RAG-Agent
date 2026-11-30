@@ -44,6 +44,22 @@ def test_human_review_flags_listed():
     assert hr.required and any("acute_stroke_outpatient" in r for r in hr.reasons)
 
 
+def test_review_required_when_tool_failed():
+    # live demo: the ICD lookup timed out, the condition stayed "supported" with no code, and review said "not required"
+    from app.schemas import ToolCallRecord
+    o = outcome(ans(code=None))
+    failed = [ToolCallRecord(name="lookup_icd10_hcc", args={"term": "CHF"}, status="timeout", invoked_by="model",
+                             latency_ms=6000, result={"error": "timeout"})]
+    hr = human_review(o, score_confidence(R_HIGH, o, 0, "high"), failed * 2)  # timeout + retry with a new term
+    assert hr.required and sum("lookup_icd10_hcc" in r and "timeout" in r for r in hr.reasons) == 1
+
+
+def test_review_required_when_supported_condition_has_no_code():
+    o = outcome(ans(code=None))
+    hr = human_review(o, score_confidence(R_HIGH, o, 0, "high"))
+    assert hr.required and any("no code" in r for r in hr.reasons)
+
+
 def test_guideline_answer_no_review():
     a = LLMAnswer.model_validate({"status": "guideline_answer", "answer": "MEAT is... [C1]", "citations": ["C1"],
                                   "conditions": [], "missing_information": [], "self_confidence": "high"})

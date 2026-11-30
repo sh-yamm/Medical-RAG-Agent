@@ -136,4 +136,4 @@ class Pipeline:
             status=a.status, answer=a.answer, conditions=a.conditions, citations=citations,
             tool_calls=[*agent.tool_records, *outcome.extra_tool_records], risk_flags=outcome.risk_flags,
             verifier=VerifierReport(passed=not outcome.violations, violations=outcome.violations),
-            confidence=conf, missing_information=missing, human_review=human_review(outcome, conf), meta=meta)
+            confidence=conf, missing_information=missing, human_review=human_review(outcome, conf, [*agent.tool_records, *outcome.extra_tool_records]), meta=meta)
