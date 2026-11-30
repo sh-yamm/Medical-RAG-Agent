@@ -18,9 +18,9 @@ Questions about the coding rules ("What does MEAT stand for?") need no patient a
 | Task 1 code / repository | this repo |
 | Task 1 architecture note (2 pages) | [docs/architecture_note.md](docs/architecture_note.md) · [PDF](deliverables/Task1_Architecture_Note.pdf) |
 | Task 2 written answers (2 pages) | [docs/task2_answers.md](docs/task2_answers.md) · [PDF](deliverables/Task2_Written_Answers.pdf) |
-| Eval results, live end-to-end run, appendices | [docs/appendix.md](docs/appendix.md) · [PDF](deliverables/Appendix_Eval_and_Live_Run.pdf) · [full live transcript](docs/live_run_transcript.txt) · [eval/](eval/) |
+| Supporting notes (optional): eval results, live run | [docs/appendix.md](docs/appendix.md) · [docs/live_run_transcript.txt](docs/live_run_transcript.txt) · [eval/](eval/) |
 | Prompt versions v1 → v2 and why | [prompts/system_v1.md](prompts/system_v1.md) · [prompts/system_v2.md](prompts/system_v2.md) · [prompts/CHANGELOG.md](prompts/CHANGELOG.md) |
-| Walkthrough video (5–10 min) | run sheet: [docs/demo_script.md](docs/demo_script.md); live demo: `python demo.py --pause` |
+| Walkthrough video (5–10 min) | 7-min narrated walkthrough, submitted with this repo; live demo: `python demo.py --pause` ([run sheet](docs/demo_script.md)) |
 
 PDFs are rebuilt from the markdown with `python scripts/build_pdfs.py`.
 

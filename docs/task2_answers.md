@@ -1,6 +1,6 @@
 # Task 2: written answers
 
-These answers refer to the Task 1 build (`Medical-RAG-Agent`). The numbers come from `logs/traces.jsonl` and `eval/runs/*.json`, run against the NVIDIA free endpoints.
+Answers refer to the Task 1 build; numbers come from its traces and `eval/runs/*.json` (NVIDIA free endpoints).
 
 ## 1. Debug it: the empty reply that looked like malformed JSON
 
@@ -8,11 +8,9 @@ These answers refer to the Task 1 build (`Medical-RAG-Agent`). The numbers come 
 
 **The real failure (found by the eval).** Case e05 ended in `error_fallback` after both repairs. The traces showed `content=""` on all three calls, with `completion_tokens` equal to `max_tokens` (2,500): Nemotron had spent the whole budget reasoning. The API reported `finish_reason="length"`, but the client threw that away. The parser saw an empty string and raised "no JSON object". The repair loop then asked again with reasoning still on and the same budget, and hit the same wall.
 
-**Detection.** A spike in `repair_attempts` and in the `error_fallback` rate, with `tokens_out == max_tokens` in the traces.
+**Detection:** a spike in `repair_attempts` and `error_fallback`, with `tokens_out == max_tokens` in traces. **Immediate fix.** Carry `finish_reason` through the client. On `length` with empty content, send an "answer now" nudge instead of a JSON repair. Run repairs with thinking off and no tools, and raise `max_tokens` to 4,000. Regression test: `test_truncated_reply_retries_without_reasoning`.
 
-**Immediate fix.** Carry `finish_reason` through the client. On `length` with empty content, send an "answer now" nudge instead of a JSON repair. Run repairs with thinking off and no tools, and raise `max_tokens` to 4,000. Regression test: `test_truncated_reply_retries_without_reasoning`.
-
-**The design flaw.** The repair path treated every failure as a formatting failure and guessed the cause from the text, ignoring transport metadata. The fix is to classify before repairing: `length` gets a smaller reasoning budget or thinking off; `content_filter` becomes a refusal; a schema error gets a targeted repair that names only the bad fields. Give each class its own metric, and budget reasoning separately from output (reasoning was 82 % of our output tokens). The extractor already avoids the classic second trap: a greedy `\{.*\}` regex that captures braces inside the reasoning, or spans `{draft} … {final}` (`test_extract_returns_last_object`).
+**The design flaw.** The repair path treated every failure as a formatting failure and guessed the cause from the text, ignoring transport metadata. The fix is to classify before repairing: `length` gets a smaller reasoning budget or thinking off; `content_filter` becomes a refusal; a schema error gets a targeted repair that names only the bad fields. Give each class its own metric, and budget reasoning separately from output (it was 82 % of our output tokens).
 
 ## 2. RAG vs long-context vs fine-tuning for HCC coding
 
@@ -52,7 +50,7 @@ These answers refer to the Task 1 build (`Medical-RAG-Agent`). The numbers come 
 
 At the frontier tier, output falls from 75M to about 17M tokens a month, and the bill from about $2,000 to about $1,150 (−43 %). Accuracy holds because correctness does not depend on the model's deliberation: codes come from the tool, and MEAT and IV.H are enforced by the verifier. The residual risk is in the wording. In one reasoning-off run the judge caught an invented stroke date that no rule can see. So the change must clear a coder-labelled gold set first, and judge sampling stays on.
 
-Runner-up lever: look up candidate codes *before* the call, so there is no tool round trip. That saves one turn (−22 %); together with reasoning off, the saving is about −64 %.
+Runner-up: look up candidate codes before the call, removing the tool round trip (−22 %; −64 % combined).
 
 ## 4. Failure-mode audit
 
@@ -74,7 +72,7 @@ The architecture: retrieve (scoped to the patient) → Gate 1 → agent with two
   - *Semantic, sampled:* does the evidence really show MEAT ("furosemide discontinued" is not Treat), and are the dates and facts real? Coders label a sample. A judge from a different model family scales it once its agreement with coders is measured.
   - Our judge both erred (it flagged correct patient and DOS until it was given chunk metadata) and caught a real fabricated date, so audit the judge's inputs too.
 - **Calibration.** Plot precision against coverage across the confidence score. Abstentions must be correct, not lost recall.
-- **Online.** Track coder accept / edit / reject rates and run blinded weekly audits. Every prompt, model or code-table change reruns `python cli.py eval` and the gold set.
+- **Online.** Coder accept / edit / reject rates, blinded weekly audits, and the eval plus gold set rerun on every change.
 
 ## 6. Deployment call
 
@@ -86,11 +84,9 @@ The architecture: retrieve (scoped to the patient) → Gate 1 → agent with two
 
 **Monitoring and logging.** Traces (latency per stage, tokens, model and prompt versions, violations) go to observability with no note text. They still link a patient to condition names, which is PHI, so that store is access-controlled. Full requests and responses go to an audit store with a retention limit. Alerts cover p90 latency, the `error_fallback` rate, repairs, violation rates and the coder reject rate.
 
-**Rollback.** Versioned images, with the prompt, model, index and code table held as versioned config; a 5 % canary; and a flag that turns the LLM path off and leaves an evidence-only view, so coders are never blocked.
+**Rollback.** Versioned images and config (prompt, model, index, code table); a 5 % canary; a flag that turns the LLM off and leaves an evidence-only view.
 
 **Before real users or real data:**
 1. BAAs for every component that touches PHI, a security review, encryption, and de-identification for any external call.
-2. A coder-labelled gold set (a few hundred charts) that meets the agreed precision bar.
-3. The real ICD-10-CM and V28 tables, plus OCR and layout handling.
-4. Several weeks of shadow mode beside the coders.
-5. Assistive mode with mandatory sign-off, and never automated submission.
+2. A coder-labelled gold set (a few hundred charts) meeting the agreed precision bar; the real ICD-10-CM and V28 tables; OCR.
+3. Weeks of shadow mode beside coders, then assistive mode with mandatory sign-off, never automated submission.

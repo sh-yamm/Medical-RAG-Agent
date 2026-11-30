@@ -2,32 +2,32 @@
 
 **What it does.** You send a natural-language question about the chart notes or the coding guidelines, for example *"Is CHF supported for P-102?"* or *"What does MEAT stand for?"*. The service retrieves only the relevant chunks of a small synthetic corpus and returns **schema-validated JSON**. The JSON gives a status; each condition with its MEAT evidence (Monitor / Evaluate / Assess / Treat), every element cited to a chunk, plus verbatim quotes; ICD-10 / HCC codes **that come only from a lookup tool**; and risk flags, a computed confidence, missing information and a human-review decision. When the corpus cannot support an answer, it refuses.
 
-The corpus holds 6 synthetic chart notes, 3 guideline documents, a 24-row mock ICD-10 → CMS-HCC V28 table and mock pharmacy fills. Stack: NVIDIA API (Nemotron), FAISS, BM25, FastAPI, Pydantic. Detail is in `docs/appendix.md`.
+The corpus holds 6 synthetic chart notes, 3 guideline documents, a 24-row mock ICD-10 → CMS-HCC V28 table and mock pharmacy fills. Stack: NVIDIA API (Nemotron), FAISS, BM25, FastAPI, Pydantic. Supporting detail: `docs/appendix.md` in the repo.
 
 ## 1. Architecture
 
 ```
 INGEST  9 docs → PHI scrub → SOAP-section chunks (44) → nemotron-embed-8b (4,096-d) → in-memory FAISS + BM25
 QUERY   natural-language question; a patient ID in the text ("P-102") is read from it (API: optional patient_id / dos)
- ① retrieve  hard filter to the named patient (+ guideline chunks) → dense top-8 ⊕ BM25 → RRF (k=60) → top-6
- ② Gate 1    refuse with NO LLM call: off-corpus (max cosine < τ 0.22) · patient with no notes · chart question, no patient
- ③ context   label chunks [C1]…[C6] with doc/patient/DOS/section; 3,000-token budget, any drop is reported
- ④ agent     Nemotron Super 120B (fallback Lightning 30B), ≤ 4 turns, tools executed in Python:
+ 1 retrieve  hard filter to the named patient (+ guideline chunks) → dense top-8 + BM25 → RRF (k=60) → top-6
+ 2 Gate 1    refuse, no LLM call: off-corpus (cosine < τ 0.22) · unknown patient · no patient named
+ 3 context   label chunks [C1]…[C6] with doc/patient/DOS/section; 3,000-token budget, any drop is reported
+ 4 agent     Nemotron Super 120B (fallback Lightning 30B), ≤ 4 turns, tools executed in Python:
              lookup_icd10_hcc(term) · check_medication_history(patient_id, drug_class)
- ⑤ parse     strip <think>/fences → last complete JSON object → Pydantic (extra="forbid") → ≤ 2 repairs → fallback
- ⑥ verify    8 deterministic rules correct codes and status, add risk flags
- ⑦ score     confidence from signals → human_review → QueryResponse + JSONL trace
+ 5 parse     strip <think>/fences → last complete JSON object → Pydantic (extra="forbid") → ≤ 2 repairs → fallback
+ 6 verify    8 deterministic rules correct codes and status, add risk flags
+ 7 score     confidence from signals → human_review → QueryResponse + JSONL trace
 ```
 
-**The LLM proposes, rules verify.** The model is good at reading a note and mapping sentences to MEAT elements. It is poor at recalling codes: NEJM AI (2024) reports frontier LLMs below 50 % exact-match ICD-10 recall. So codes come from a tool, and the verifier checks them against what the tool actually returned.
+**The LLM proposes, rules verify.** Models read notes well but recall codes poorly (NEJM AI 2024: below 50 % exact-match ICD-10), so codes come only from a tool and the verifier checks them against what it returned.
 
-**Chunking.** One chunk per SOAP section. A section over 400 tokens is split into sentence windows with 60 tokens of overlap, so no evidence sentence is cut in half. The section carries meaning: "CHF" under Past Medical History is not evidence, while "CHF" under Assessment/Plan with a dose change is. Small chunks also keep citations precise.
+**Chunking.** One chunk per SOAP section. A section over 400 tokens is split into sentence windows with 60 tokens of overlap, so no evidence sentence is cut in half. The section carries meaning: "CHF" under Past Medical History is not evidence, while "CHF" under Assessment/Plan with a dose change is. 
 
 **Documents larger than the context window.** Whole charts are never sent. The pipeline filters to the patient, retrieves, then applies a 3,000-token budget that drops the lowest-ranked chunks and names them in `missing_information`. For long multi-encounter charts the plan is map/reduce: extract MEAT per condition per encounter, then merge. This is designed but not built.
 
 **Retrieval.** BM25 runs beside dense search because clinical abbreviations embed poorly. Expanding them raised the CHF query's cosine from 0.11 to 0.31. τ was measured, not guessed: in-corpus questions scored ≥ 0.25 and off-corpus ones ≤ 0.18.
 
-**Interface.** FastAPI exposes `POST /query`, `POST /ingest` and `GET /health`, with a 503 before ingest has run. The CLI offers `ingest`, `ask`, `eval` and `serve`. `demo.py` runs the live walkthrough.
+**Interface.** FastAPI (`POST /query`, `/ingest`, `GET /health`) and a CLI (`ingest`, `ask`, `eval`, `serve`); `demo.py` runs the live walkthrough.
 
 ## 2. Prompt and reasoning design
 
@@ -42,7 +42,7 @@ Each change answers a failure observed with v1. The v1 model invented field name
 | final code accuracy | 70 % | 100 % |
 | repair round-trips | 12 | 0, 1 |
 
-**Agent logic.** The model may call tools for up to 4 turns, and Python executes every call. A reply that fails to parse gets up to 2 repair turns (thinking off, no tools). A reply cut off by the token limit gets an "answer now" nudge rather than a JSON repair. A cheap thinking-off run that still fails is re-run once with thinking on before falling back. Testing v2 also exposed two pipeline bugs, both fixed in code with regression tests: reasoning used up the whole token budget and returned empty content, and commas in a lookup term broke code matching.
+**Agent logic.** The model may call tools for up to 4 turns, and Python executes every call. A reply that fails to parse gets up to 2 repair turns (thinking off, no tools). A reply cut off by the token limit gets an "answer now" nudge rather than a JSON repair. A cheap thinking-off run that still fails is re-run once with thinking on before falling back. Testing v2 also exposed two pipeline bugs (reasoning exhausting the token budget; commas breaking code lookup), both fixed in code with regression tests.
 
 ## 3. Grounding and guardrails
 
@@ -74,7 +74,7 @@ Each change answers a failure observed with v1. The v1 model invented field name
 
 - **Raw code accuracy is 90 % in every run.** The model attaches I50.9 to the CHF that appears only in past history (e03), and the verifier removes it.
 - **The judge caught one real hallucination** that no rule can see: a stroke date of "August 2024" that appears in no document (thinking off, run 2). The verifier still flagged that answer's codes that did not come from the tool and set confidence to low.
-- Ten synthetic cases show the system works and catch regressions. They are not proof of accuracy. Per-case results are in the appendix.
+- Ten synthetic cases show the system works and catch regressions. They are not proof of accuracy. Per-case results: `docs/appendix.md`.
 
 ## 5. Known limitations
 
