@@ -7,15 +7,28 @@ a **human-review** signal. When the corpus can't support an answer, it **refuses
 
 > All documents, codes, HCC labels and pharmacy data are **synthetic / mock**. No real PHI. HCC labels are illustrative, not CMS data.
 
-Built for the RAAPID Applied AI Engineer take-home. Docs: [architecture note](docs/architecture_note.md) ·
-[Task 2 answers](docs/task2_answers.md) · [demo script](docs/demo_script.md) · [eval results](eval/) · [prompt changelog](prompts/CHANGELOG.md) ·
-[design spec](docs/superpowers/specs/2026-11-29-meat-evidence-assistant-design.md)
+**Input is just a natural-language question.** If it names a patient the way the notes do ("P-102"), that ID is read from
+the text and retrieval is restricted to that patient's note, so one patient's evidence never appears in another's answer.
+Questions about the coding rules ("What does MEAT stand for?") need no patient at all.
+
+## Submission deliverables (RAAPID Applied AI Engineer take-home)
+
+| Deliverable | Where |
+|---|---|
+| Task 1 code / repository | this repo |
+| Task 1 architecture note (2 pages) | [docs/architecture_note.md](docs/architecture_note.md) · [PDF](deliverables/Task1_Architecture_Note.pdf) |
+| Task 2 written answers (2 pages) | [docs/task2_answers.md](docs/task2_answers.md) · [PDF](deliverables/Task2_Written_Answers.pdf) |
+| Eval results, live end-to-end run, appendices | [docs/appendix.md](docs/appendix.md) · [PDF](deliverables/Appendix_Eval_and_Live_Run.pdf) · [full live transcript](docs/live_run_transcript.txt) · [eval/](eval/) |
+| Prompt versions v1 → v2 and why | [prompts/system_v1.md](prompts/system_v1.md) · [prompts/system_v2.md](prompts/system_v2.md) · [prompts/CHANGELOG.md](prompts/CHANGELOG.md) |
+| Walkthrough video (5–10 min) | run sheet: [docs/demo_script.md](docs/demo_script.md); live demo: `python demo.py --pause` |
+
+PDFs are rebuilt from the markdown with `python scripts/build_pdfs.py`.
 
 ## How it works
 
 ```
 INGEST  corpus/*.md ─► PHI scrub ─► SOAP-section chunker ─► nemotron-3.5-embed-8b ─► FAISS (cosine) + BM25
-QUERY   request ─► hybrid retrieval (dense ⊕ BM25, RRF) scoped to patient + guidelines
+QUERY   question ─► hybrid retrieval (dense ⊕ BM25, RRF) scoped to the named patient + guidelines
         ─► GATE 1: unknown patient / no note on that DOS / off-corpus / patient missing ─► REFUSED (no LLM call, $0)
         ─► agent loop (nemotron-3.5-super-120b, fallback lightning-30b) ⇄ tools:
                lookup_icd10_hcc(term)            check_medication_history(patient, class)
@@ -45,6 +58,7 @@ python cli.py ingest          # embeds the 9 synthetic documents into index/
 ## Use
 
 ```bash
+python demo.py                                                            # the whole live walkthrough, 10 steps
 python cli.py ask "Is CHF supported for P-102 on the 2026-03-14 visit?"
 python cli.py ask "Can COPD be coded for P-104?" --json
 python cli.py ask "What is the first-line treatment for lupus?"          # refusal path
@@ -55,8 +69,8 @@ python cli.py eval --prompt v2                                            # 10-c
 python cli.py serve                                                       # FastAPI on :8000
 ```
 
-API: `POST /query {"query": "...", "patient_id": "P-102", "dos": "2026-03-14", "prompt_version": "v2"}` → `QueryResponse`
-(see `app/schemas.py`), `POST /ingest`, `GET /health`. Interactive docs at `http://127.0.0.1:8000/docs`.
+API: `POST /query {"query": "Is CHF supported for P-102?"}` → `QueryResponse` (see `app/schemas.py`). Optional fields for
+callers that already know them: `patient_id`, `dos` (date of service), `prompt_version` (`v1` | `v2`), `POST /ingest`, `GET /health`. Interactive docs at `http://127.0.0.1:8000/docs`.
 
 ## Tests
 
