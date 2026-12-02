@@ -523,3 +523,76 @@ Subtleties:
 
 Reasons are listed and de-duplicated. Review is **not required** for a clean rules answer or a Gate 1 refusal (nothing to
 code; confidence is fixed at low 0.00). It is **always required** for an `error_fallback`.
+
+### 13. What "supported" means
+
+- **"Supported"** means the doctor's note **for that visit** contains MEAT proof (at least one of Monitor, Evaluate,
+  Assess, Treat) that the doctor dealt with the illness, so it may count for payment.
+- It describes the **paperwork**. It is not a diagnosis, and the code is not final: a coder still signs off.
+- It appears **per condition** (one illness can be supported while another isn't), and the whole answer copies the
+  status of the **first** condition (the one asked about).
+
+| Verdict | Meaning | Example |
+|---|---|---|
+| supported | MEAT proof in this patient's note for this visit | P-101, P-102, P-106 |
+| insufficient_evidence | Mentioned, but nothing done about it at this visit | P-103 (history only) |
+| not_codeable_uncertain | The doctor wasn't sure ("r/o", "probable") at a clinic visit | P-104 |
+| guideline_answer | A rules question, no patient | "What does MEAT stand for?" |
+| refused | The documents can't answer | lupus question; P-999 |
+
+How "supported" is decided:
+1. The AI proposes it.
+2. The verifier keeps it only if a cited chunk is **this patient's own note** (rule 4) and no "doctor wasn't sure"
+   wording is attached to it (rule 5). Otherwise it is downgraded.
+3. Only a supported condition keeps a code (rule 8).
+
+"Supported condition has no code from the lookup tool" means the proof is there but the lookup gave no code, e.g. when
+the tool timed out. A human must assign the code.
+
+### 14. The final response and the log
+
+Code: [app/pipeline.py](app/pipeline.py) (assembly) and [app/telemetry.py](app/telemetry.py) (log and cost).
+
+**Three builders, one format.** Every question ends in one of these, and all return the same structured answer:
+- `_refusal`: Gate 1 stopped it. The AI is never called; confidence is low (0.00); no review is needed.
+- `_fallback`: the answer couldn't be fixed, the AI service was down, or anything unexpected broke. A catch-all turns any
+  error into this, never a crash. Human review is required.
+- `_grounded`: the normal path.
+
+**Normal assembly:**
+1. Run the verifier.
+2. Compute confidence and the review decision.
+3. Build the citations: everything the answer or its MEAT lists point to, de-duplicated. Each entry has `id`,
+   `chunk_id`, `doc_id`, and the AI's verified quote (or else the first 160 characters of the chunk).
+4. Build "what's missing": the AI's list plus any chunks dropped by the 3,000-token limit.
+5. Collect every tool call, including the verifier's own.
+6. Attach `meta`. Real P-102 values:
+   - `trace_id` 66559e841197
+   - `prompt_version` v2, `model` Nemotron Super 120B, `fallback_used` false
+   - tokens 4,209 in, 1,270 out (766 of them thinking)
+   - `latency_ms`: retrieve 0 (cached), AI **15,364**, verify 1
+   - `est_cost_usd` $0.0024
+   - `repair_attempts` 0, `escalated` false, `parse_errors` none
+
+**The log:** `logs/traces.jsonl` holds one JSON record per line and is **never committed** (it is in `.gitignore`). It
+records:
+- the trace ID and a UTC timestamp
+- the question, after the personal-details scrubber
+- patient, status, the Gate 1 reason, confidence, flags and violations
+- the tools used (name, ok/failed, called by the AI or the verifier)
+- all the `meta` fields
+
+It does **not** record the note text, the chunks, the AI's answer or quotes, or its raw output. Parse errors are kept
+as messages only, cut to 200 characters.
+
+Privacy subtleties:
+- The scrubber only catches labelled patterns ("MRN: …"), so a name typed casually into a question is not removed.
+- The log still pairs a patient ID with flags or condition names. That is health information under **HIPAA** (the US
+  law protecting patients' health data), so in production the log store needs the same access control as the charts.
+- When the AI invents a field name, that name can appear in a logged error message (a known minor issue).
+
+**Cost estimate:** tokens in × $0.30 per million + tokens out × $0.90 per million. For P-102: $0.00126 + $0.00114 =
+**$0.0024**.
+- The prices are an assumption (typical rates for a hosted mid-size model); the free NVIDIA service charges nothing.
+- Thinking tokens are already inside the output count, so they aren't counted twice.
+- Refusals cost $0.
