@@ -596,3 +596,27 @@ Privacy subtleties:
 - The prices are an assumption (typical rates for a hosted mid-size model); the free NVIDIA service charges nothing.
 - Thinking tokens are already inside the output count, so they aren't counted twice.
 - Refusals cost $0.
+
+### 15. Personal data (PHI): what is masked, where, and what isn't
+
+- **Masked at the start.** The scrubber runs on every document **before** chunking or embedding
+  ([app/factory.py](app/factory.py), `run_ingest`), and a visit note's header block (where identifiers sit) is
+  dropped entirely.
+  - Verified in `index/chunks.json`: the real name appears 0 times, the MRN value 0 times, and even the `[REDACTED_…]`
+    markers 0 times, because that line was dropped with the header.
+- **One-way.** Identifiers are overwritten with fixed words. No mapping or key is kept, so it can't be decoded. This is
+  **redaction** (deletion), not **encryption** (reversible with a key), and **no stage needs the originals**.
+- **Only `patient_id` (e.g. P-101) is used.** It comes from the header labels and is used purely as a label: to filter
+  searches, to check that proof is the patient's own, to look up pharmacy fills, and to tag the log. In real use it
+  would be an internal ID whose link to the real person stays in the client's secure system. It is still an
+  identifier, so the log needs access control.
+- **Gap: the question is not masked before it goes to NVIDIA.** It is sent as-is to the embedding model
+  ([app/retrieval/retriever.py](app/retrieval/retriever.py)) and to the AI ([app/pipeline.py](app/pipeline.py)). Only
+  the log copy is scrubbed. The scrubber also catches only labelled patterns ("MRN: …"), so a casually typed name would
+  pass. This is accepted here because all data is fake. In production: de-identify questions before any outside call,
+  and host the AI under a **BAA** (Business Associate Agreement, the contract that lets a vendor handle patient data)
+  or on your own servers.
+- **Gap: not every identifier is masked.** The demo covers name, MRN, DOB, SSN, phone and email. Ages ("68-year-old")
+  and dates ("Labs from 2026-02-03", "August 2024", the visit date) remain. The HIPAA **Safe Harbor** standard (18 kinds
+  of identifier to remove) treats most dates, and ages over 89, as identifiers. Real data therefore needs a **certified
+  de-identification service**.
