@@ -11,6 +11,9 @@ a **human-review** signal. When the corpus can't support an answer, it **refuses
 the text and retrieval is restricted to that patient's note, so one patient's evidence never appears in another's answer.
 Questions about the coding rules ("What does MEAT stand for?") need no patient at all.
 
+**New to medical coding or RAG?** Read the [plain-English walkthrough](#plain-english-walkthrough) at the end. It explains
+every term as it appears.
+
 ## Submission deliverables (RAAPID Applied AI Engineer take-home)
 
 | Deliverable | Where |
@@ -91,3 +94,242 @@ corpus/ data/    synthetic notes + guidelines · mock ICD/HCC table · mock phar
 prompts/         system_v1.md · system_v2.md · CHANGELOG.md
 eval/            cases.yaml · run_eval.py · judge.py · results_*.md
 ```
+
+## Plain-English walkthrough
+
+This section assumes no knowledge of medical coding or AI. Every term is explained where it first appears. Each stage
+says where its code lives and what was actually measured, including the weak spots.
+
+### 1. The problem
+
+- **Medicare** is the US government health programme for people aged 65 and over.
+- It pays private insurers a yearly amount per member, and **pays more for sicker members**. This is called **risk
+  adjustment**.
+- An illness only counts if the **doctor's visit note proves the doctor dealt with it at that visit**. Government
+  audits, called **RADV** (Risk Adjustment Data Validation), **claw back the money** when that proof is missing.
+- The proof standard is called **MEAT**. The doctor must have done at least one of:
+  - **M**onitored it: checked symptoms
+  - **E**valuated it: looked at tests or the exam
+  - **A**ssessed it: gave an opinion such as "stable" or "worsening"
+  - **T**reated it: prescribed medicine, therapy or a referral
+
+  An illness only listed under past history does not count.
+- Trained staff called **coders** read notes and assign each proven illness its official **diagnosis code** from
+  **ICD-10-CM**. ICD-10 is the international list of diagnosis codes, 10th edition; "-CM" is the US version. For
+  example, `I50.22` means chronic weak-pumping heart failure.
+- Codes are grouped into payment categories called **HCCs** (Hierarchical Condition Categories). **V28** is version 28
+  of that grouping.
+- **Why not a plain AI chatbot?** Language models invent facts, and they recall exact codes poorly (under 50 % exact
+  match).
+- **What this project builds:** the **AI suggests**, plain **code rules verify** every part, and a **human coder
+  decides**.
+
+### 2. Input and output
+
+- **Input:** one plain-English question, such as "Is CHF supported for P-102?" (CHF = congestive heart failure, a
+  weak-pumping heart).
+- **Output:** a structured answer in **JSON**, a fixed text format that programs can check field by field:
+
+| Field | Meaning |
+|---|---|
+| status | `supported`, `insufficient_evidence`, `not_codeable_uncertain` (the doctor wasn't sure), `guideline_answer` (a rules question) or `refused` |
+| answer | A short explanation with markers such as `[C3]` pointing to the exact passage used |
+| conditions | Each illness with its MEAT proof, word-for-word quotes, and code. The code appears **only if the lookup tool returned it**. |
+| risk_flags | Known audit red flags |
+| confidence | high / medium / low, computed from evidence signals, not the AI's own opinion |
+| missing_information | What a human still needs to check |
+| human_review | Always "required" when a code is suggested |
+
+### 3. The data (all made up, no real patient)
+
+**Visit notes:** [corpus/notes/](corpus/notes/), six fake patients.
+
+Each note has a **header** (labels for the computer) and five sections in the standard **SOAP** layout:
+- **S**ubjective: what the patient says
+- **O**bjective: what the doctor measures
+- Past Medical History: old illnesses
+- Medications: current medicines
+- **A**ssessment & **P**lan: the doctor's conclusion and next steps
+
+The header labels are:
+- `patient_id`
+- `dos`: **date of service**, the visit date
+- `encounter_type: outpatient`: a clinic visit, not a hospital stay. A hospital stay is called **inpatient**.
+- `provider`: the doctor
+
+| Patient | Situation | What it tests | Correct answer |
+|---|---|---|---|
+| P-101 | Diabetes that has damaged the kidneys | Clear proof | supported, `E11.22` |
+| P-102 | Heart failure | Clear proof | supported, `I50.22` |
+| P-103 | Heart failure **only in past history** | Trap: no proof at this visit | insufficient evidence, no code |
+| P-104 | "**r/o** COPD", i.e. **rule out** a smoking-related lung disease | Trap: the doctor isn't sure | not codeable (rule IV.H) |
+| P-105 | A 2024 stroke written as "**acute** stroke" (acute = happening now) in 2026 | Audit red flag | flag for a human |
+| P-106 | Depression, antidepressant prescribed but **never picked up** | Audit red flag | supported + flag |
+
+**Rulebooks:** [corpus/guidelines/](corpus/guidelines/)
+- `G-MEAT`: what counts as proof
+- `G-IVH`: section IV.H of the official coding rules, which says not to code diagnoses the doctor is unsure about at a clinic visit
+- `G-HIGHRISK`: two mistakes auditors keep finding
+
+**Lookup data** in [data/](data/). This is not searched; the tools read it directly.
+- `icd10_hcc_mock.csv`: 24 practice codes, each with a description, synonyms, a mock HCC payment group and whether it
+  raises payment.
+- `pharmacy_claims_mock.json`: which medicines each patient actually **picked up** (a "fill").
+
+### 4. Ingest: preparing the documents, once
+
+Command: `python cli.py ingest`. Code: `run_ingest` in [app/factory.py](app/factory.py).
+
+1. **Read the header** of each file ([app/ingest/loader.py](app/ingest/loader.py)). The header is in **YAML**, a simple
+   `name: value` format.
+2. **Erase personal details** ([app/ingest/phi.py](app/ingest/phi.py)). **PHI** (protected health information) is
+   anything tying a person to their health data. Pattern rules called **regex** replace:
+   - the name
+   - the **MRN** (the hospital's patient ID)
+   - the **DOB** (date of birth)
+   - the SSN, phone number and email
+
+   P-101 carries fake identifiers to prove it works:
+   `Patient: [REDACTED_NAME]  MRN: [REDACTED_MRN] …`.
+   *Subtlety:* this is a demonstration. Real data needs a certified de-identification service.
+3. **Cut into chunks** ([app/ingest/chunker.py](app/ingest/chunker.py)): **one chunk per section**, because the section
+   changes the meaning. "Heart failure" under Past Medical History is not proof; under Assessment & Plan with a medicine
+   change it is.
+   - *Subtlety 1:* a visit note's header block is **thrown away entirely**. That is a second layer of privacy after the
+     scrub.
+   - *Subtlety 2:* a section over 400 **tokens** (word-pieces, estimated as words × 1.3) is split into overlapping
+     windows, repeating ~60 tokens so no sentence is cut off from its neighbour. No section in this small corpus is that
+     long, so this rule exists for real-world notes but never triggers here.
+   - **Result:** 44 chunks. Each visit note gives 5 (30 in total), each rulebook gives 4–5 (14 in total).
+   - Every chunk keeps its labels: patient, visit date, section.
+4. **Turn each chunk into numbers** ([app/retrieval/embedder.py](app/retrieval/embedder.py)). An **embedding** is a list
+   of numbers (a **vector**) where similar meanings get similar numbers.
+   - NVIDIA's **Nemotron Embed 8B** model produces **4,096 numbers per chunk**, called over NVIDIA's **API** (the way one
+     program calls a service over the internet), 32 chunks per call.
+   - Every vector is scaled to length 1.0 (**normalised**). Comparing two of them then gives a 0–1 **cosine
+     similarity**.
+   - Results are kept in a **cache** ([cache/embeddings.json](cache/embeddings.json)), so re-ingesting unchanged text is
+     free.
+   - *Subtlety:* if the main model fails during ingest, the code switches to a backup model **for every chunk**. Numbers
+     from two different models can't be compared.
+5. **Build two search indexes** (an **index** is a structure built in advance for fast lookup):
+   - **FAISS**: Meta's library for comparing vectors. It stores the 44 meaning-vectors.
+   - **BM25**: classic keyword scoring that gives rare words more weight. Medical short forms are expanded, so "CHF" also
+     counts as "heart failure"; meaning-search handles short forms badly.
+6. **Save** [index/faiss.index](index/faiss.index) (the vectors) and [index/chunks.json](index/chunks.json) (the text and
+   labels). The keyword index is rebuilt from `chunks.json` at start-up.
+
+#### What `faiss.index` is, exactly
+
+- The index type is **`IndexFlatIP`**:
+  - **"Flat"**: it keeps all 44 vectors as-is and compares a question against **every** one. That is exact and instant
+    at this size.
+  - **"IP"**: it compares by **inner product**. For two lists of 4,096 numbers, multiply position by position and add
+    the results up. Because all vectors have length 1.0, inner product **equals** cosine similarity.
+- **The file is just the numbers:** 44 × 4,096 numbers × 4 bytes = 720,896 bytes, plus a 45-byte header.
+- **Verified:** a manual multiply-and-add over all 44 vectors gives the same top results and scores as FAISS.
+- **FAISS knows vectors only by position** (0–43). It does not know which patient a vector belongs to. For "Is CHF
+  supported for P-102?" its #1 result is **P-103's** history. Our own patient filter (stage 5) is what removes other
+  patients.
+- **Subtlety: there is no ID field linking the two files.** Vector *n* in `faiss.index` and item *n* in the
+  `chunks.json` list were made from the same text, in the same order. The link is **position**.
+  - It works because one `save()` writes both files and one `load()` reads both.
+  - It would silently return the wrong chunks if one file were rebuilt or reordered without the other.
+  - Sturdier options:
+    - check at load time that the counts match
+    - store explicit IDs with FAISS's `IndexIDMap`
+    - at scale, use a **vector database** (a server that keeps each vector and its labels together)
+- **Why FAISS for only 44 vectors?** The assignment allows an in-memory store, and the same code scales. At millions of
+  vectors you would switch to an *approximate* index type that skips most comparisons:
+  - **IVF**: searches only the nearest clusters
+  - **HNSW**: hops between linked neighbours
+
+### 5. Retrieval and Gate 1: find 6 pieces, or refuse for free
+
+Code: `retrieve()` in [app/retrieval/retriever.py](app/retrieval/retriever.py).
+
+1. **Read the patient** from the question: the pattern "P-" plus 3 digits.
+2. **Refuse instantly** if that patient has no notes (e.g. P-999), before any search. The same happens when a program
+   sends a visit date that the patient has no note on.
+3. **Filter:** only rulebook chunks (14) plus the **named patient's** chunks are allowed. For P-102 that is 19 of 44, so
+   other patients can never leak in.
+4. **Two searches**, top 8 each:
+   - **meaning search:** the question is embedded too, with short forms expanded. "CHF" gains "(heart failure)", which
+     was measured to raise its match from **0.11 to 0.31**.
+   - **keyword search** (BM25)
+5. **Merge** with **Reciprocal Rank Fusion (RRF)**: score = 1/(60 + rank in list 1) + 1/(60 + rank in list 2). Keep the
+   best **6**, labelled **C1–C6** so the AI can cite them. Example: P-102 Subjective ranked 3rd and 1st, so 1/63 + 1/61 =
+   0.0323, the top score.
+   - *Subtlety:* P-102's *Objective* chunk, which holds the heart ultrasound result (LVEF 35 %, how strongly the heart
+     pumps), ranked 5th by meaning but had no keyword match, so the merge dropped it. The answer still works because the
+     Assessment & Plan repeats "EF 35 %", but this is a real retrieval weakness.
+6. **Gate 1:** refuse before the AI is ever called (**$0, milliseconds**) when:
+   - the question is **off-topic**: no patient named and the best similarity is below **0.22**. This threshold was
+     measured, not guessed: real questions scored 0.25 or higher, unrelated ones 0.18 or lower.
+   - it is a **chart question with no patient**. If fewer than 2 of the top-3 chunks across all documents are
+     rulebooks, it is about someone's chart, so the service asks which patient.
+   - even the best kept chunk scores below 0.22.
+
+| Question | Decision |
+|---|---|
+| "What does MEAT stand for…?" | passed: 6 rulebook chunks, best similarity 0.514 |
+| "First-line treatment for lupus?" | refused, off-topic (0.182) |
+| "Is CHF supported for P-999?" | refused, unknown patient (nothing searched) |
+| "Is CHF supported?" | refused, patient required |
+| "Is CHF supported for P-102?" | passed: 6 chunks, best similarity 0.308 |
+
+### 6. Context and the AI step: what the model sees, and how it uses tools
+
+Code: [app/agent/loop.py](app/agent/loop.py), [app/agent/tools.py](app/agent/tools.py),
+[app/agent/llm_client.py](app/agent/llm_client.py).
+
+1. **Build the context**, the text the AI is allowed to use (`format_context`). Each chunk becomes a labelled block,
+   e.g. `[C3] (chunk_id=P-102#assessment-and-plan-0 | chart_note | patient P-102 | dos 2026-03-14 | outpatient |
+   section: Assessment and Plan)` followed by its text. Rulebook blocks are labelled `guideline`, so the AI can tell
+   rules apart from patient evidence.
+   - There is a **budget of 3,000 tokens**. Lowest-ranked blocks beyond it are dropped and **named in
+     `missing_information`**, never silently. The first block is always kept.
+   - The P-102 context was 278 words, so nothing was dropped.
+2. **Two messages go to the AI:**
+   - **system** message: the standing rulebook prompt, [prompts/system_v2.md](prompts/system_v2.md)
+   - **user** message: `CONTEXT: … QUESTION: …`
+
+   The AI is the **LLM** (large language model) **Nemotron Super 120B**, run by NVIDIA. It is offered two **tools**:
+   Python functions it may ask us to run. Each tool is described by name, purpose and inputs.
+3. **The loop** runs at most 4 **turns** (rounds of AI reply). When the AI replies with a **tool call** instead of
+   text, our Python runs the tool and sends the result back, and the AI continues. Real P-102 run:
+   - **Turn 1**: 2,014 tokens in, 564 out, of which 528 were hidden "thinking". The AI asked
+     `lookup_icd10_hcc(term="chronic systolic heart failure")`.
+   - **Tool result**: `I50.22` (an exact synonym match) and `I50.9` (a partial match on "heart failure"), with their HCC
+     groups.
+   - **Turn 2**: 2,195 tokens in, 706 out (238 thinking). The final JSON chose the more specific `I50.22`, with all four
+     MEAT elements cited to C1/C3/C6.
+   - On turn 4 tools are withdrawn and the AI is told to answer now, so it cannot loop forever.
+4. **The tools** run in Python, never inside the AI:
+   - `lookup_icd10_hcc(term)` normalises the text (lowercase, punctuation becomes spaces), then scores every table row
+     and returns the top 5:
+
+     | Match | Score |
+     |---|---|
+     | exact code | 1000 |
+     | exact name or synonym | 500 + its length |
+     | one text contains the other | the shorter length |
+
+   - `check_medication_history(patient_id, drug_class)` returns that patient's pharmacy fills of one drug family, such
+     as `antidepressant`. The family must come from a fixed list.
+   - **Safety:**
+     - each call has a **3-second time limit with 1 retry**
+     - bad inputs, timeouts and even bugs come back to the AI as `{"error": …}` **data**, never as a crash
+     - every call is recorded (name, inputs, status, time, result), because the next stages check codes against these
+       records
+5. **Reliability of the AI calls** ([app/agent/llm_client.py](app/agent/llm_client.py)):
+   - a **rate limiter** keeps requests under about 30 a minute
+   - temporary failures are **retried** with growing waits, then sent to a **backup model**, Nemotron Lightning 30B.
+     Temporary failures are 429 "too many requests", timeouts and 5xx server errors.
+   - a retired model (404/410 errors) goes straight to the backup
+   - **temperature 0** makes answers as repeatable as possible
+   - **"thinking"** (hidden reasoning before answering) can be switched off. Off is about 4.5× faster and half the cost,
+     with the same 10/10 test score.
+6. **The AI's answer is not trusted yet.** The raw text now goes to **parse and repair** (checking it matches the fixed
+   format) and then to the **verifier** (rule checks against the chunks and the tool records). Those stages are
+   documented next.
