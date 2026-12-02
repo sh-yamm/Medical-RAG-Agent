@@ -474,3 +474,52 @@ Real parser results:
    - error messages logged, **never the AI's text** (it could contain patient details)
 
 Repairs needed across the 10 test questions: **12 with the v1 prompt, 0–1 with v2**.
+
+### 12. Confidence and human review
+
+Code: [app/guardrails/confidence.py](app/guardrails/confidence.py). It runs after the verifier and fills the
+`confidence` and `human_review` fields.
+
+**Confidence comes from observable signals, not from asking the AI** (an AI asked "how sure are you?" tends to say "very"):
+
+| Signal | Weight | Scored |
+|---|---|---|
+| Retrieval match (best similarity of the kept chunks) | 30 % | 0.20 or below → 0, 0.60 or above → 1, linear between |
+| MEAT coverage of the **first** condition | 30 % | number of the 4 proof types with ≥ 1 citation, ÷ 4. Answers with no conditions score 1 if they cite anything. |
+| Verifier clean | 25 % | 1 if no violations, else 0 |
+| No repair needed | 10 % | 1 if 0 repairs, else 0 |
+| AI's own rating | 5 % | high 1, medium 0.5, low 0 |
+
+- **Levels:** high ≥ 0.75, medium ≥ 0.50, otherwise low.
+- **Override:** a **critical** violation (an invented citation, or a code not returned by the tool) forces **low**.
+
+Live-run scores, recomputed by hand and matching the system's output:
+
+| Question | Score | Level |
+|---|---|---|
+| P-102 heart failure: sim 0.36 → 0.12, 4/4 MEAT 0.30, clean 0.25, no repair 0.10, AI high 0.05 | 0.82 | high |
+| MEAT rules question (sim 0.51) | 0.94 | high |
+| P-103 history only (0/4 MEAT) | 0.48 | low |
+| P-102 with a deliberately broken reply (1 repair) | 0.68 | medium |
+| Prompt injection (verifier violation, critical) | 0.47 | low |
+
+Subtleties:
+- Real questions score only 0.23–0.51 similarity, so "weak retrieval match" shows on most answers. The 0.20 / 0.60
+  end-points were set by hand, not tuned.
+- "Clean" and "no repair" are all-or-nothing.
+- MEAT coverage counts citations, not their quality.
+- The score is **not calibrated** yet: "high" isn't proven to mean "more often right" until it is checked against
+  answers labelled by human coders.
+
+**Human review is required when any of these is true:**
+- a code is suggested ("Coder sign-off required before any HCC submission")
+- a tool failed (added after the live demo showed it missing)
+- a "supported" condition has no code
+- a red flag is raised
+- confidence is low
+- there is a critical violation
+- the status is "not enough proof" or "doctor not sure" (the reason suggests a **provider query**, i.e. asking the doctor
+  to clarify)
+
+Reasons are listed and de-duplicated. Review is **not required** for a clean rules answer or a Gate 1 refusal (nothing to
+code; confidence is fixed at low 0.00). It is **always required** for an `error_fallback`.
