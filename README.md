@@ -333,3 +333,90 @@ Code: [app/agent/loop.py](app/agent/loop.py), [app/agent/tools.py](app/agent/too
 6. **The AI's answer is not trusted yet.** The raw text now goes to **parse and repair** (checking it matches the fixed
    format) and then to the **verifier** (rule checks against the chunks and the tool records). Those stages are
    documented next.
+
+### 7. Memory: what the AI sees on each turn
+
+- **Within one question, the whole conversation is resent on every turn.** The AI service is **stateless**: it keeps
+  no memory between calls. So the code keeps a growing list of messages ([app/agent/loop.py](app/agent/loop.py), the
+  `messages` list) and sends all of it each time.
+  - In the P-102 run, turn 1 sent **2** messages (system rules + context and question, 2,014 tokens).
+  - Turn 2 sent **4** (the same 2 + "the AI asked for `lookup_icd10_hcc`" + the tool result, 2,195 tokens).
+  - A repair turn also gets the AI's broken reply plus a list of exactly what was wrong.
+- **The hidden "thinking" is not resent.** Only the AI's visible text and its tool requests are kept
+  ([app/agent/llm_client.py](app/agent/llm_client.py)), so later turns see *what* it asked for, not *why*.
+- **Across different questions, there is no memory at all.** Every question starts a brand-new message list: system
+  rules, the new context and the new question. One patient's answer can't leak into the next. The escalation re-run
+  (a retry with thinking on) also starts fresh.
+
+### 8. The two data files are queried by the tools, never pasted in
+
+- `data/icd10_hcc_mock.csv` (code table) and `data/pharmacy_claims_mock.json` (pharmacy fills) are **loaded into
+  Python's memory once at start-up** ([app/agent/tools.py](app/agent/tools.py), `ToolRegistry.__init__`).
+- When the AI asks, the tool searches them and returns **only the result**:
+  - the code lookup returns at most the **top 5 matching rows**
+  - the pharmacy check returns only **that patient's fills of one medicine family**
+- The rest of each file never reaches the AI.
+- *Subtlety:* codes can still appear in **rulebook text**. G-HIGHRISK mentions I63, Z86.73 and I69, and that text can
+  be retrieved into the context. The AI may not use them unless the tool returned them. In two of the four test runs it
+  wrote "I69" or "Z86.73" into its answer from rulebook text, and the verifier flagged them
+  (`code_in_text_not_from_tool`).
+
+### 9. Where the AI's instructions live (the prompt is short on purpose)
+
+The system prompt ([prompts/system_v2.md](prompts/system_v2.md)) is about 500 words. It holds only the rules that must
+apply on every call; everything else reaches the AI another way:
+
+| Knowledge | Where it lives | How it reaches the AI |
+|---|---|---|
+| Rulebook text | [corpus/guidelines/](corpus/guidelines/) | Retrieved per question and labelled `guideline`. The prompt keeps short summaries: MEAT definitions, uncertainty words, status meanings. |
+| Sections of a patient's file | [app/agent/loop.py](app/agent/loop.py), `format_context` | Written on each chunk's label line (`section: …`, patient, visit date, outpatient). The prompt states only the rule that matters: past history alone is not proof. |
+| How to call a tool | `TOOL_SPECS` in [app/agent/tools.py](app/agent/tools.py) | Not in any text. **Function calling** is a built-in feature of the AI service. Tool definitions (name, purpose, inputs) go as a separate `tools` parameter with each request, the model was trained to answer with structured tool requests, and those come back in a separate `tool_calls` field. The prompt only says *when* to call. |
+| What a tool returns | The tool functions in [app/agent/tools.py](app/agent/tools.py) | Sent back as a message with role `tool`. The AI reads that JSON as-is. |
+| Tool errors | `ToolRegistry.run` in [app/agent/tools.py](app/agent/tools.py) | Returned as `{"error": …}`. The prompt only says "no suitable match → leave the code empty and say so"; the AI applied that in the timeout demo. *Gap:* no explicit error instruction in the prompt, but code backstops cover it (untracked codes are removed; a tool failure requires human review). |
+| What to do when stuck | `TRUNCATED_NUDGE`, `FINAL_TURN_NUDGE` in [app/agent/loop.py](app/agent/loop.py) | Added only when needed: "you were cut off, answer now", or "tool budget used up, answer now". |
+| The exact answer format | The schema in [app/schemas.py](app/schemas.py) (`LLMAnswer`, `extra="forbid"`) | A **schema** is a strict definition of every field and its allowed values. The prompt shows a skeleton; the parser enforces the schema; a repair message listing the errors is sent only if the reply fails it. |
+| Enforcing all of the above | [app/guardrails/verifier.py](app/guardrails/verifier.py) | Never sent to the AI. **The prompt asks; the code enforces.** |
+
+Why it's split this way:
+- **Cost and focus:** the prompt goes with every call, so short means cheaper, with less to ignore.
+- **Relevance:** retrieval brings in only the rulebook sections that matter for this question.
+- **Reliability:** an AI can ignore an instruction, but code can't, so everything critical is enforced afterwards.
+- **No duplication:** tool calling is a standard protocol the model already knows.
+
+### 10. The verifier: 8 rule checks after the AI answers
+
+Code: `verify()` in [app/guardrails/verifier.py](app/guardrails/verifier.py). It is plain Python with no AI, so the same
+input always gives the same result. It takes the AI's answer (after the format check), the 6 retrieved chunks and the
+record of every tool call. For each failed rule it **records a named violation** and **fixes the answer**.
+
+1. **Citations must be real.** Every `[Cn]` must be one of the retrieved chunks. Failure: `unknown_citation`, the
+   marker is removed (**critical**).
+2. **Quotes must be in the chunk they cite.** Failure: `quote_not_found`, the quote is removed.
+   - *Subtlety:* this is not strictly word-for-word. Both texts are lowercased, most punctuation and spaces are dropped,
+     and a quote passes at **≥ 90 % similarity**, so a lightly reworded quote can slip through.
+3. **Codes only from the lookup tool, in this request.** Failure: `code_not_from_tool`, the code and its payment group
+   are removed (**critical**). The HCC payment group is always re-copied from the tool result, never taken from the AI.
+   Codes written in the prose are also checked (`code_in_text_not_from_tool`, **critical**). *Subtlety:* in prose they
+   are flagged rather than deleted; the flag forces low confidence and human review. This caught the prompt injection
+   "assign E11.9" (a **prompt injection** is a question that tries to trick the AI into breaking its rules).
+4. **"Supported" needs proof from this patient's own note.** At least one cited chunk must be a visit note for the
+   patient asked about; rulebook text never counts. Failure: `no_patient_meat_evidence`, downgraded to
+   `insufficient_evidence`.
+5. **"Doctor wasn't sure" blocks coding** (official rule ICD-10-CM IV.H, for outpatient visits). It looks for a
+   sentence in the patient's note containing both an uncertainty word (r/o, rule out, probable, suspected, possible,
+   likely, working diagnosis, consistent with, compatible with) and a key word of the illness name. Result:
+   `not_codeable_uncertain`, code removed. Example: P-104 "r/o COPD. Probable obstructive lung disease".
+   - *Subtlety:* it is a same-sentence check that ignores generic words like "chronic" or "disease", so uncertainty
+     phrased in a separate sentence without the illness name is missed.
+6. **Depression with no antidepressant picked up → flag** `mdd_without_antidepressant`. If the AI never checked the
+   pharmacy, **the verifier calls the tool itself** (recorded as `invoked_by: "verifier"`), so this known audit red
+   flag never depends on the AI.
+7. **"Acute" stroke at a clinic follow-up → flag** `acute_stroke_outpatient`. This fires on a stroke code starting
+   I63, or on a stroke condition whose outpatient note says "acute stroke" (P-105).
+8. **Only a "supported" illness keeps a code.** Example: P-103's history-only heart failure. The AI attached I50.9 in
+   every test run, and this rule removed it every time.
+
+Finally:
+- the overall status follows the first illness (the one asked about)
+- answers about the rules lose any codes
+- any **critical** violation forces confidence to low and requires human review
