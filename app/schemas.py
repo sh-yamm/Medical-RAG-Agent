@@ -37,7 +37,7 @@ class QueryRequest(BaseModel):
     query: str = Field(min_length=1, max_length=1000)
     patient_id: str | None = Field(default=None, pattern=r"^P-\d{3}$")
     dos: date | None = None
-    prompt_version: Literal["v1", "v2"] = "v2"
+    prompt_version: Literal["v1"] = "v1"
 
 
 # ---------------- model-produced ----------------

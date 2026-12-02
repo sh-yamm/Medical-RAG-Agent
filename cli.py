@@ -1,8 +1,8 @@
 """Command line interface.
 
   python cli.py ingest
-  python cli.py ask "Is CHF supported for P-102?" [--dos 2026-03-14] [--prompt v1|v2] [--json]
-  python cli.py eval [--prompt v2] [--model <id>] [--no-judge]
+  python cli.py ask "Is CHF supported for P-102?" [--dos 2026-03-14] [--prompt v1] [--json]
+  python cli.py eval [--prompt v1] [--model <id>] [--no-judge]
   python cli.py serve [--port 8000]
 """
 import json
@@ -31,7 +31,7 @@ def ingest():
 @cli.command()
 def ask(query: str, patient: Optional[str] = typer.Option(None, "--patient"),
         dos: Optional[str] = typer.Option(None, "--dos", help="YYYY-MM-DD"),
-        prompt: str = typer.Option("v2", "--prompt"),
+        prompt: str = typer.Option("v1", "--prompt"),
         as_json: bool = typer.Option(False, "--json", help="print raw JSON"),
         fault_tool_timeout: bool = typer.Option(False, "--fault-tool-timeout", help="demo: make the ICD tool hang"),
         fault_malformed: bool = typer.Option(False, "--fault-malformed", help="demo: truncate the model reply")):
@@ -51,7 +51,7 @@ def ask(query: str, patient: Optional[str] = typer.Option(None, "--patient"),
 
 
 @cli.command(name="eval")
-def eval_cmd(prompt: str = typer.Option("v2", "--prompt"), model: Optional[str] = typer.Option(None, "--model"),
+def eval_cmd(prompt: str = typer.Option("v1", "--prompt"), model: Optional[str] = typer.Option(None, "--model"),
              judge: bool = typer.Option(True, "--judge/--no-judge")):
     """Run the evaluation set and write eval/results_*.md/.json."""
     from eval.run_eval import run_eval

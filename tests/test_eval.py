@@ -12,7 +12,7 @@ def resp(status="supported", code="I50.22", flags=(), cite_docs=("P-102",), revi
                          citations=[Citation(id=f"C{i}", chunk_id=f"{d}#s-0", doc_id=d, quote="q") for i, d in enumerate(cite_docs)],
                          risk_flags=list(flags), verifier=VerifierReport(passed=passed),
                          confidence=Confidence(level="high", score=0.9), human_review=HumanReview(required=review),
-                         meta=Meta(trace_id="t", prompt_version="v2"))
+                         meta=Meta(trace_id="t", prompt_version="v1"))
 
 
 def raw(status="supported", code="I50.22"):

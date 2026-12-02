@@ -58,7 +58,7 @@ def score_case(case: dict, resp: QueryResponse, raw: LLMAnswer | None) -> dict:
     return s
 
 
-def run_eval(prompt_version: str = "v2", model_override: str | None = None, judge: bool = True,
+def run_eval(prompt_version: str = "v1", model_override: str | None = None, judge: bool = True,
              console: Console | None = None) -> list[dict]:
     console = console or Console()
     settings = get_settings()

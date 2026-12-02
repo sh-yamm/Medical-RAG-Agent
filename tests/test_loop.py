@@ -75,5 +75,8 @@ def test_format_context_budget_drops_tail():
 def test_load_prompt_versions():
     from app.prompts import load_prompt
 
-    v1, v2 = load_prompt(S.prompts_dir, "v1"), load_prompt(S.prompts_dir, "v2")
-    assert v1 != v2 and "JSON" in v1 and "lookup_icd10_hcc" in v2
+    import pytest
+
+    assert "JSON" in load_prompt(S.prompts_dir, "v1")
+    with pytest.raises(FileNotFoundError):  # this branch ships the v1 prompt only
+        load_prompt(S.prompts_dir, "v2")
