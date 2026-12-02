@@ -420,3 +420,57 @@ Finally:
 - the overall status follows the first illness (the one asked about)
 - answers about the rules lose any codes
 - any **critical** violation forces confidence to low and requires human review
+
+### 11. Parse and repair: is the AI's answer in the required format?
+
+**Parse** means read the AI's raw text and check its structure; **repair** means tell the AI exactly what's wrong and ask
+again. Code: [app/agent/parser.py](app/agent/parser.py), the repair loop in [app/agent/loop.py](app/agent/loop.py),
+escalation and fallback in [app/pipeline.py](app/pipeline.py). It runs **before** the verifier (section 10).
+
+1. **Clean** (`strip_reasoning`):
+   - remove `<think>…</think>` blocks (the AI's private reasoning)
+   - if a `<think>` block is never closed, drop everything up to the first `{`
+   - remove ```` ```json ```` formatting marks
+2. **Find the answer block** (`extract_json_object`): count `{` and `}` while **ignoring braces inside quoted text**,
+   keep every complete top-level object, and take the **last** one (the final answer, not a draft). A simple "first `{`
+   to last `}`" pattern would swallow drafts or braces inside the thinking.
+3. **Check the JSON syntax** (quotes closed, commas in the right places).
+4. **Check against the schema** ([app/schemas.py](app/schemas.py)), enforced by **Pydantic**, a Python library that
+   validates data against a defined structure. With `extra="forbid"`, **invented field names are rejected** rather than
+   silently ignored. Every error is listed with its location.
+
+Real parser results:
+
+| Reply | Result |
+|---|---|
+| Thinking block + ```` ```json ```` marks around the answer | accepted, junk removed |
+| A draft object, then the final object | accepted, the **final** one |
+| Braces inside a quote ("note says {weight stable}") | accepted, quote intact |
+| Cut off half-way, or empty | rejected: "no complete JSON object found (truncated or prose only)" |
+| v1-style invented fields | rejected: `conditions.0.icd10: Extra inputs are not permitted`; `missing_information: Input should be a valid list`; `self_confidence: Input should be 'high', 'medium' or 'low'` |
+
+5. **Repair loop, at most 2 times** (`max_repairs`). The AI gets the conversation, its failed reply and the exact error
+   list, plus: "Fix these problems. Do not add new facts and do not change citations. Return ONLY the corrected JSON
+   object."
+   - Repair turns run with **no tools and thinking off**: fixing a format is clerical, so this is cheaper and faster.
+   - Live demo (`--fault-malformed` chops the reply in half on purpose): 1 repair fixed it. Confidence fell to medium
+     (0.68) because "needed a repair" lowers the score.
+6. **The real bug this stage caught** (eval case P-105):
+   - The reply limit was 2,500 tokens, and the AI's **hidden thinking counts against it**. It used all 2,500 thinking,
+     so the visible reply was empty.
+   - The service reported `finish_reason = "length"` (stopped at the limit), but the code discarded that signal.
+   - The repair loop said "malformed JSON" and asked again with thinking still on and the same limit, three times.
+   - **Fix:** keep `finish_reason`; on an empty reply caused by the limit, send "you were cut off, answer now" instead
+     of a format repair; run repairs with thinking off; raise the limit to 4,000. Test:
+     `test_truncated_reply_retries_without_reasoning`.
+   - **Lesson:** work out *why* a reply failed before repairing it.
+7. **Escalation:** if a cheap thinking-off run is still unparseable after 2 repairs, the whole AI step is **re-run once
+   with thinking on**, in a fresh conversation. Costs are combined and the answer is marked `escalated: true`.
+8. **Fallback:** if it still fails, the service returns a structured answer, never a crash or a guess:
+   - status `error_fallback`
+   - answer "No validated answer: model output could not be parsed after repairs."
+   - confidence low
+   - **human review required**
+   - error messages logged, **never the AI's text** (it could contain patient details)
+
+Repairs needed across the 10 test questions: **12 with the v1 prompt, 0–1 with v2**.
