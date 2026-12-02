@@ -20,7 +20,7 @@ Questions about the coding rules ("What does MEAT stand for?") need no patient a
 | Task 2 written answers (2 pages) | [docs/task2_answers.md](docs/task2_answers.md) · [PDF](deliverables/Task2_Written_Answers.pdf) |
 | Supporting notes (optional): eval results, live run | [docs/appendix.md](docs/appendix.md) · [docs/live_run_transcript.txt](docs/live_run_transcript.txt) · [eval/](eval/) |
 | Prompt versions v1 → v2 and why | [prompts/system_v1.md](prompts/system_v1.md) · [prompts/system_v2.md](prompts/system_v2.md) · [prompts/CHANGELOG.md](prompts/CHANGELOG.md) |
-| Walkthrough video (5–10 min) | 7-min narrated walkthrough, submitted with this repo; live demo: `python demo.py --pause` ([run sheet](docs/demo_script.md)) |
+| Walkthrough video (5–10 min) | [deliverables/Walkthrough_Video.mp4](deliverables/Walkthrough_Video.mp4): 7-min narrated walkthrough; rerun the live part with `python demo.py --pause` ([run sheet](docs/demo_script.md)) |
 
 PDFs are rebuilt from the markdown with `python scripts/build_pdfs.py`.
 
