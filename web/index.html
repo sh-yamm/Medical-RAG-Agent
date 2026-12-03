@@ -1,1 +1,96 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Medical-RAG-Agent demo</title></head><body></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Medical-RAG-Agent: live pipeline demo</title>
+  <link rel="stylesheet" href="/web/styles.css">
+  <script src="/web/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="top-inner">
+      <div class="brand">
+        <span class="brand-cross" aria-hidden="true"></span>
+        <div>
+          <p class="brand-name">Medical-RAG-Agent</p>
+          <p class="brand-sub">MEAT evidence assistant for chart review</p>
+        </div>
+      </div>
+      <div class="tabs" role="tablist" aria-label="Views">
+        <button type="button" role="tab" id="tab-ask" aria-selected="true">Ask</button>
+        <button type="button" role="tab" id="tab-metrics" aria-selected="false" tabindex="-1">Metrics</button>
+      </div>
+      <p class="notice">Synthetic data only. No real patients.</p>
+    </div>
+  </header>
+
+  <main>
+    <section role="tabpanel" id="panel-ask" aria-labelledby="tab-ask">
+      <form id="ask-form" class="ask" novalidate>
+        <label for="q" class="ask-label">Ask about a patient's chart or the coding rules</label>
+        <div class="ask-row">
+          <textarea id="q" name="q" rows="2" maxlength="1000" required
+                    placeholder="Is CHF supported for P-102?">Is CHF supported for P-102?</textarea>
+          <button type="submit" id="ask-btn" class="btn-primary">Ask</button>
+        </div>
+
+        <div class="picks" id="picks" role="group" aria-label="Prepared questions"></div>
+
+        <div class="options">
+          <fieldset class="seg">
+            <legend>Prompt</legend>
+            <label><input type="radio" name="prompt" value="v2" checked><span>v2</span></label>
+            <label><input type="radio" name="prompt" value="v1"><span>v1</span></label>
+          </fieldset>
+          <fieldset class="seg">
+            <legend>Thinking</legend>
+            <label><input type="radio" name="thinking" value="on" checked><span>On</span></label>
+            <label><input type="radio" name="thinking" value="off"><span>Off</span></label>
+          </fieldset>
+          <fieldset class="faults">
+            <legend>Simulate a failure</legend>
+            <label class="switch"><input type="checkbox" name="fault_malformed"><span>Broken AI reply</span></label>
+            <label class="switch"><input type="checkbox" name="fault_tool_timeout"><span>Frozen code lookup</span></label>
+          </fieldset>
+        </div>
+      </form>
+
+      <div class="runline">
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+        <p id="timer" class="timer" aria-hidden="true"></p>
+      </div>
+
+      <div id="error" class="error" role="alert" hidden></div>
+
+      <div id="empty" class="empty">
+        <p>Pick a prepared question or type your own, then press Ask.</p>
+        <p class="empty-hint">The real pipeline runs: retrieval, Gate 1, the NVIDIA model with its tools, the format check,
+          the verifier and the confidence score. An AI answer takes about 3 s with thinking off and 10 s with it on;
+          refusals are instant.</p>
+      </div>
+
+      <div id="result" hidden>
+        <h2 class="section-title">Pipeline</h2>
+        <ol class="stages" id="stages"></ol>
+        <div class="stage-detail" id="stage-detail"></div>
+
+        <div class="result-grid">
+          <article class="answer" id="answer" aria-label="Answer"></article>
+          <aside class="sheet-wrap" aria-label="Source passage">
+            <div class="sheet" id="sheet"></div>
+          </aside>
+        </div>
+
+        <h2 class="section-title">This question</h2>
+        <div class="qmetrics" id="qmetrics"></div>
+      </div>
+    </section>
+
+    <section role="tabpanel" id="panel-metrics" aria-labelledby="tab-metrics" hidden>
+      <div id="metrics" class="metrics"><p class="muted">Loading metrics…</p></div>
+    </section>
+  </main>
+</body>
+</html>
