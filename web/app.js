@@ -151,7 +151,6 @@ async function ask() {
     fault_tool_timeout: form.fault_tool_timeout.checked,
   };
   setBusy(true);
-  const t0 = performance.now();
   try {
     const data = await api("/demo/query", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
@@ -160,7 +159,7 @@ async function ask() {
     state.openStage = defaultStage(data);
     state.selected = firstCited(data);
     render();
-    $("#status").textContent = `Answer ready in ${fmtMs(performance.now() - t0)}.`;
+    $("#status").textContent = `Answer ready: the pipeline took ${data.response.meta.latency_ms.total ? fmtMs(data.response.meta.latency_ms.total) : "under 1 ms"}.`;
     if (!$("#panel-metrics").hidden) loadMetrics();
   } catch (err) {
     $("#status").textContent = "";
@@ -184,9 +183,12 @@ function defaultStage({ response, trace }) {
 }
 
 function firstCited({ response, trace }) {
+  // open on the first cited chunk that has a word-for-word quote, so the highlight is visible straight away
   const labels = new Set(trace.chunks.map((c) => c.label));
-  const fromText = [...response.answer.matchAll(/C\d+/g)].map((m) => m[0]).find((l) => labels.has(l));
-  return fromText || response.citations[0]?.id || trace.chunks[0]?.label || null;
+  const quoted = new Set(response.conditions.flatMap((c) => c.evidence_quotes.map((q) => q.citation)));
+  const inText = [...response.answer.matchAll(/C\d+/g)].map((m) => m[0]).filter((l) => labels.has(l));
+  return inText.find((l) => quoted.has(l)) || [...quoted].find((l) => labels.has(l)) || inText[0]
+    || response.citations[0]?.id || trace.chunks[0]?.label || null;
 }
 
 /* ---------------- render ---------------- */
@@ -526,7 +528,7 @@ function renderQuestionMetrics() {
   const parts = [["retrieve", lt.retrieve || 0, "Retrieval"], ["agent", lt.agent || 0, "AI and tools"], ["verify", lt.verify || 0, "Verifier"]];
   const other = Math.max(0, total - parts.reduce((s, p) => s + p[1], 0));
   const thinkingShare = m.tokens_out ? m.reasoning_tokens / m.tokens_out : 0;
-  $("#qmetrics").replaceChildren(
+  $("#qmetrics").replaceChildren(...[
     h("div", { class: "stats" },
       stat(fmtMs(total), "Total time"),
       stat(fmtMs(lt.agent || 0), "AI and tools"),
@@ -543,7 +545,8 @@ function renderQuestionMetrics() {
       parts.map(([k, v, name]) => h("span", {}, h("i", { class: `c-${k}` }), `${name} ${fmtMs(v)}`)),
       h("span", {}, h("i", { class: "c-other" }), `Other ${fmtMs(other)}`)),
     h("p", { class: "muted", style: "margin-top:10px;font-size:13px" },
-      "Cost uses assumed prices ($0.30 in / $0.90 out per million tokens); the NVIDIA trial service used here is free."));
+      "Cost uses assumed prices ($0.30 in / $0.90 out per million tokens); the NVIDIA trial service used here is free."),
+  ].filter(Boolean));
 }
 
 function stat(v, k, small) {
