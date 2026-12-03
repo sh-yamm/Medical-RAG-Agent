@@ -166,40 +166,40 @@ flowchart TD
     classDef data fill:#e5e7eb,stroke:#4b5563,color:#1f2937
     classDef exit fill:#fecaca,stroke:#b91c1c,color:#1f2937
 
-    subgraph ING["INGEST: runs once, python cli.py ingest"]
-        CORPUS[("corpus/<br/>6 visit notes + 3 rulebooks")]:::data --> LOAD["Read header labels<br/>ingest/loader.py"]:::py
-        LOAD --> PHI["Erase personal details (PHI scrub)<br/>ingest/phi.py"]:::py
-        PHI --> CHUNK["Cut into 44 section chunks<br/>ingest/chunker.py"]:::py
-        CHUNK --> EMB1["Embed each chunk into 4,096 numbers<br/>Nemotron Embed 8B, backup 1B"]:::ai
-        EMB1 --> INDEX[("index/faiss.index + index/chunks.json")]:::data
+    subgraph ING["INGEST: prepares the documents once (python cli.py ingest)"]
+        CORPUS[("corpus/ folder<br/>6 synthetic patient visit notes<br/>+ 3 coding-rule documents")]:::data --> LOAD["Read each file and its header labels:<br/>patient ID, visit date, inpatient or outpatient<br/>(ingest/loader.py)"]:::py
+        LOAD --> PHI["Erase personal details (PHI scrub):<br/>names, hospital record numbers, birth dates, phones<br/>(ingest/phi.py)"]:::py
+        PHI --> CHUNK["Cut documents into 44 small pieces (chunks),<br/>one per note section, e.g. Assessment, Plan<br/>(ingest/chunker.py)"]:::py
+        CHUNK --> EMB1["Turn each chunk into 4,096 numbers<br/>that capture its meaning (an embedding)<br/>AI model: Nemotron Embed 8B, backup 1B"]:::ai
+        EMB1 --> INDEX[("Saved search index on disk:<br/>index/faiss.index (the numbers)<br/>+ index/chunks.json (the text)")]:::data
     end
 
-    subgraph QRY["ONE QUESTION: POST /query or python cli.py ask"]
-        Q["Question in plain text"]:::py --> VALID{"Request well formed?"}:::py
-        VALID -->|no| E422["422: names the bad field"]:::exit
-        VALID -->|yes| PAT{"Patient ID in the text known?<br/>Note on that visit date?"}:::py
-        PAT -->|no| REF["REFUSED: no AI call, costs nothing"]:::exit
-        PAT -->|yes| FILT["Keep only this patient's chunks + rulebooks"]:::py
-        FILT --> EMB2["Embed the question<br/>same model as the index, locked"]:::ai
-        EMB2 -->|service down| E503["503: retry later"]:::exit
-        EMB2 --> DENSE["Meaning search, FAISS: top 8"]:::py
-        FILT --> KW["Keyword search, BM25: top 8"]:::py
-        DENSE --> RRF["Merge with RRF, keep 6, label C1 to C6"]:::py
+    subgraph QRY["ONE QUESTION: what happens each time someone asks (POST /query or python cli.py ask)"]
+        Q["Coder's question in plain English,<br/>e.g. 'Is CHF supported for P-102?'"]:::py --> VALID{{"Is the request itself well formed?<br/>(question 1 to 1,000 characters, patient ID shaped<br/>like P-102, a real date, prompt v1 or v2)"}}:::py
+        VALID -->|no| E422["Stop with error 422:<br/>the reply names the bad field"]:::exit
+        VALID -->|yes| PAT{{"If a patient ID is mentioned:<br/>does that patient exist, and is there<br/>a visit note for the date asked about?"}}:::py
+        PAT -->|no| REF["REFUSED before any AI call:<br/>costs nothing, the reply says what was missing"]:::exit
+        PAT -->|yes| FILT["Narrow the search to this patient's<br/>own note chunks + the coding-rule chunks<br/>(no other patient's data can leak in)"]:::py
+        FILT --> EMB2["Turn the question into 4,096 numbers<br/>with the same model that built the index"]:::ai
+        EMB2 -->|embedding service down| E503["Stop with error 503:<br/>service unavailable, retry later"]:::exit
+        EMB2 --> DENSE["Meaning search (FAISS):<br/>8 chunks closest in meaning to the question"]:::py
+        FILT --> KW["Keyword search (BM25):<br/>8 chunks sharing the most words,<br/>with short forms expanded, e.g. CHF = heart failure"]:::py
+        DENSE --> RRF["Merge both lists (RRF): chunks ranked high<br/>in either list rise to the top;<br/>keep the best 6, label them C1 to C6"]:::py
         KW --> RRF
-        RRF --> GATE{"Gate 1: on topic?<br/>patient named if it is a chart question?"}:::py
+        RRF --> GATE{{"Gate 1: is anything retrieved close enough<br/>to the question (similarity at least 0.22)?<br/>And if it asks about a chart, was a patient named?"}}:::py
         GATE -->|no| REF
-        GATE -->|yes| CTX["Labelled context, at most 3,000 tokens"]:::py
-        CTX --> LLM["AI: Nemotron Super 120B, backup Lightning 30B<br/>up to 4 turns"]:::ai
-        LLM -->|tool call| TOOLS["Tools: lookup_icd10_hcc, check_medication_history<br/>3 s limit, 1 retry, errors as data"]:::py
-        TOOLS -->|result| LLM
-        TOOLS --- DATA[("data/: code table + pharmacy fills")]:::data
-        LLM --> PARSE{"Parse: one valid JSON object<br/>matching the schema?"}:::py
-        PARSE -->|no: repair, at most 2| LLM
-        PARSE -->|still no, after 1 re-run with thinking on| FB["error_fallback: human review required"]:::exit
-        PARSE -->|yes| VER["Verifier: 8 rule checks"]:::py
-        VER -.->|own pharmacy check| TOOLS
-        VER --> CONF["Confidence + human-review decision"]:::py
-        CONF --> OUT["JSON answer + one log line"]:::py
+        GATE -->|yes| CTX["Build the AI's reading material:<br/>chunks C1 to C6 with their labels,<br/>capped at 3,000 tokens (word pieces)"]:::py
+        CTX --> LLM["AI reads the chunks and writes the answer<br/>Nemotron Super 120B (backup: Lightning 30B)<br/>may ask for tools, up to 4 rounds"]:::ai
+        LLM -->|asks for a tool| TOOLS["Tools run as plain Python:<br/>lookup_icd10_hcc finds the diagnosis code + HCC;<br/>check_medication_history checks pharmacy pickups<br/>(3 s limit, 1 retry, failures returned as data)"]:::py
+        TOOLS -->|tool result goes back to the AI| LLM
+        TOOLS --- DATA[("data/ folder:<br/>diagnosis code table + pharmacy fill records")]:::data
+        LLM --> PARSE{{"Is the reply exactly one JSON object<br/>with the required fields and allowed values<br/>(the schema)?"}}:::py
+        PARSE -->|no: send the errors back to fix, at most 2 times| LLM
+        PARSE -->|still invalid, even after 1 extra try with thinking on| FB["error_fallback: no trusted answer,<br/>a human must review"]:::exit
+        PARSE -->|yes| VER["Verifier, 8 plain-code checks:<br/>citations and quotes are real, codes came from the tool,<br/>proof is in this patient's own note (MEAT),<br/>no 'possible / rule out' wording, audit red flags"]:::py
+        VER -.->|runs its own pharmacy check for depression| TOOLS
+        VER --> CONF["Score confidence (0 to 1) from 5 signals<br/>and decide whether a human coder must review"]:::py
+        CONF --> OUT["Return the JSON answer to the coder<br/>+ write one line to logs/traces.jsonl"]:::py
     end
 
     INDEX --> DENSE
@@ -849,14 +849,7 @@ Files: [eval/cases.yaml](eval/cases.yaml) (the questions), [eval/run_eval.py](ev
 
 A **test** is a small program that runs one piece of the code with a known input and checks the output. **pytest** (Python's standard test runner) runs them all: `pytest -q` → **138 passed in about 9 seconds**, **offline** (no internet, no API key, no cost), so it can run after every change.
 
-**Two stand-ins replace the parts that call NVIDIA** ([tests/fakes.py](tests/fakes.py)):
-
-| Fake | Replaces | How it works | Trade-off |
-|---|---|---|---|
-| `FakeEmbedder` | the embedding model | each word is hashed into one of 4,096 slots, ignoring common words, so the same words always give the same numbers | matches **words, not meanings**; its scores run lower, so tests use a refusal threshold of 0.10 instead of 0.22 |
-| `ScriptedChatClient` | the AI | replies from a script ("call the code tool, then answer"; "send broken JSON, then a good answer"; "raise a rate-limit error") and **records every call** | tests can check what was sent to the AI (e.g. that a repair turn had no tools and thinking off) without a real AI misbehaving on cue |
-
-Everything else is real: the 9 documents, the code table and pharmacy file, the verifier and the parser; indexes and logs go to throw-away folders. One **live** test calls the real NVIDIA service and is skipped by default (`pytest -m live`).
+The tests use the real 9 documents, code table, pharmacy file, verifier and parser; indexes and logs go to throw-away folders. One **live** test calls the real NVIDIA service and is skipped by default (`pytest -m live`).
 
 | File | Tests | Protects | Examples |
 |---|---|---|---|
