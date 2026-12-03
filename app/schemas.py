@@ -142,3 +142,37 @@ class QueryResponse(BaseModel):
     missing_information: list[str] = Field(default_factory=list)
     human_review: HumanReview
     meta: Meta
+
+
+# ---------------- demo UI trace (not part of POST /query) ----------------
+class GateTrace(BaseModel):
+    passed: bool
+    reason: str | None = None
+    patient_id: str | None = None
+    best_similarity: float = 0.0
+    threshold: float = 0.0
+    allowed_chunks: int = 0
+
+
+class ChunkTrace(BaseModel):
+    label: str
+    chunk_id: str
+    doc_id: str
+    doc_type: str
+    patient_id: str | None = None
+    dos: str | None = None
+    encounter_type: str | None = None
+    section: str
+    text: str
+    dense: float
+    bm25: float
+    rrf: float
+
+
+class PipelineTrace(BaseModel):
+    gate: GateTrace
+    chunks: list[ChunkTrace] = Field(default_factory=list)
+    context_dropped: list[str] = Field(default_factory=list)
+    raw_answer: LLMAnswer | None = None
+    confidence_components: dict[str, dict[str, float]] = Field(default_factory=dict)
+    settings: dict = Field(default_factory=dict)

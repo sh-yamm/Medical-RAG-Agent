@@ -12,32 +12,44 @@ def _band(score: float) -> str:
     return "high" if score >= 0.75 else "medium" if score >= 0.5 else "low"
 
 
+def _meat_signal(outcome: VerifyOutcome) -> float:
+    a = outcome.answer
+    if a.status == ResponseStatus.guideline_answer or not a.conditions:
+        return 1.0 if a.citations else 0.0
+    return a.conditions[0].meat.coverage()
+
+
+def confidence_components(retrieval: RetrievalResult, outcome: VerifyOutcome, repair_attempts: int,
+                          self_confidence: str) -> dict[str, dict[str, float]]:
+    """The five signals behind the score, each with its weight: one formula for the score and the demo UI."""
+    return {
+        "retrieval_match": {"value": min(1.0, max(0.0, (retrieval.max_dense - 0.2) / 0.4)), "weight": W_DENSE},
+        "meat_coverage": {"value": _meat_signal(outcome), "weight": W_MEAT},
+        "verifier_clean": {"value": 0.0 if outcome.violations else 1.0, "weight": W_VERIFIER},
+        "no_repair": {"value": 1.0 if repair_attempts == 0 else 0.0, "weight": W_REPAIR},
+        "self_rating": {"value": SELF.get(self_confidence, 0.0), "weight": W_SELF},
+    }
+
+
 def score_confidence(retrieval: RetrievalResult, outcome: VerifyOutcome, repair_attempts: int,
                      self_confidence: str) -> Confidence:
     a = outcome.answer
     reasons: list[str] = []
-    dense = min(1.0, max(0.0, (retrieval.max_dense - 0.2) / 0.4))  # cosine 0.2 -> 0, 0.6+ -> 1
-    if dense < 0.5:
+    comp = confidence_components(retrieval, outcome, repair_attempts, self_confidence)
+    if comp["retrieval_match"]["value"] < 0.5:  # cosine 0.2 -> 0, 0.6+ -> 1
         reasons.append(f"weak retrieval match (max similarity {retrieval.max_dense:.2f})")
-
     if a.status == ResponseStatus.guideline_answer or not a.conditions:
-        meat = 1.0 if a.citations else 0.0
         if not a.citations:
             reasons.append("answer has no citations")
     else:
-        meat = a.conditions[0].meat.coverage()
-        n = round(meat * 4)
+        n = round(comp["meat_coverage"]["value"] * 4)
         reasons.append(f"{n}/4 MEAT elements cited for '{a.conditions[0].condition}'")
-
-    clean = 0.0 if outcome.violations else 1.0
     if outcome.violations:
         reasons.append(f"verifier corrected {len(outcome.violations)} issue(s): {', '.join(outcome.violations[:3])}")
-    no_repair = 1.0 if repair_attempts == 0 else 0.0
     if repair_attempts:
         reasons.append(f"output needed {repair_attempts} repair attempt(s)")
 
-    score = round(W_DENSE * dense + W_MEAT * meat + W_VERIFIER * clean + W_REPAIR * no_repair
-                  + W_SELF * SELF.get(self_confidence, 0.0), 3)
+    score = round(sum(v["value"] * v["weight"] for v in comp.values()), 3)
     level = _band(score)
     if outcome.critical:
         level = "low"

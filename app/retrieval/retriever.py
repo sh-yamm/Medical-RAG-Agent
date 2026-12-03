@@ -22,6 +22,7 @@ class ScoredChunk:
     dense: float
     rrf: float
     label: str = ""
+    bm25: float = 0.0  # keyword score (shown by the demo UI)
 
 
 @dataclass
@@ -34,6 +35,7 @@ class RetrievalResult:
     dos: str | None = None
     is_guideline_query: bool = False
     latency_ms: int = 0
+    allowed: int = 0  # chunks eligible after the patient filter
 
     def by_label(self) -> dict[str, ScoredChunk]:
         return {sc.label: sc for sc in self.chunks}
@@ -73,6 +75,7 @@ def retrieve(store: IndexStore, embedder, query: str, patient_id: str | None, do
         return pid is not None and c.patient_id == pid and (dos_s is None or c.dos == dos_s)
 
     cand = [i for i, c in enumerate(store.chunks) if eligible(c)]
+    res.allowed = len(cand)
     if not cand:
         res.gate_reason = "empty_retrieval"
         return _done(res, t0)
@@ -86,7 +89,7 @@ def retrieve(store: IndexStore, embedder, query: str, patient_id: str | None, do
     bm25_rank = [i for i in sorted(cand, key=lambda i: -bm25[i]) if bm25[i] > 0][: settings.top_k_dense]
     fused = rrf([[str(i) for i in dense_rank], [str(i) for i in bm25_rank]], k=settings.rrf_k)[: settings.top_k_final]
 
-    res.chunks = [ScoredChunk(store.chunks[int(i)], dense.get(int(i), 0.0), s, f"C{n}")
+    res.chunks = [ScoredChunk(store.chunks[int(i)], dense.get(int(i), 0.0), s, f"C{n}", float(bm25[int(i)]))
                   for n, (i, s) in enumerate(fused, start=1)]
     res.max_dense = max((sc.dense for sc in res.chunks), default=0.0)
 
