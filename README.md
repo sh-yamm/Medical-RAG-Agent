@@ -11,7 +11,7 @@ a **human-review** signal. When the corpus can't support an answer, it **refuses
 the text and retrieval is restricted to that patient's note, so one patient's evidence never appears in another's answer.
 Questions about the coding rules ("What does MEAT stand for?") need no patient at all.
 
-**Contents:** [System map](#system-map) (diagram of every model, tool, store and exit) · [Walkthrough](#walkthrough) (each stage in depth, every term explained where it first appears) · [Code flow through the files](#code-flow-through-the-files) (entry point to answer, function by function)
+**Contents:** [Demo UI](#demo-ui) (run the pipeline in the browser) · [System map](#system-map) (diagram of every model, tool, store and exit) · [Walkthrough](#walkthrough) (each stage in depth, every term explained where it first appears) · [Code flow through the files](#code-flow-through-the-files) (entry point to answer, function by function)
 
 ## Submission deliverables (RAAPID Applied AI Engineer take-home)
 
@@ -74,6 +74,30 @@ python cli.py serve                                                       # Fast
 API: `POST /query {"query": "Is CHF supported for P-102?"}` → `QueryResponse` (see `app/schemas.py`). Optional fields for
 callers that already know them: `patient_id`, `dos` (date of service), `prompt_version` (`v1` | `v2`), `POST /ingest`, `GET /health`. Interactive docs at `http://127.0.0.1:8000/docs`.
 
+## Demo UI
+
+A light, single-page demo for showing the pipeline live, served by the same FastAPI app. Nothing extra to install.
+
+```bash
+python cli.py serve          # then open http://127.0.0.1:8000
+```
+
+- **Ask:** type a question or pick a prepared case. Switches for prompt v1/v2, **thinking on/off**, and the two staged
+  failures (broken AI reply, frozen code lookup) apply to that one question only.
+- **Pipeline:** six stages (Gate 1, Retrieve, AI and tools, Format check, Verifier, Confidence), each expandable: the 6
+  chunks with their meaning, keyword and merged scores; every tool call and its result; format repairs; the AI's raw
+  answer next to what the verifier changed and which rules fired; the five confidence signals and the review reasons.
+- **Answer:** every `[Cn]` marker is a button. It opens the source chunk as a page of the chart (document, patient,
+  visit date, section) with the quoted words highlighted.
+- **Metrics:** per question (time per stage, tokens including hidden thinking, cost, repairs); for this session (read
+  from `logs/traces.jsonl`); and from the evaluation runs (v1 vs v2, thinking on vs off).
+- **Links:** `/?q=Is%20CHF%20supported%20for%20P-102%3F&thinking=off` opens and runs a question; `/?tab=metrics` opens
+  the metrics.
+
+Code: [web/](web/) (`index.html`, `styles.css`, `app.js`) and [app/demo_api.py](app/demo_api.py)
+(`POST /demo/query` returns the normal answer plus a stage-by-stage trace, `GET /demo/cases`, `GET /demo/metrics`).
+The real `POST /query` API is unchanged.
+
 ## Tests
 
 ```bash
@@ -89,6 +113,8 @@ app/retrieval    NVIDIA embedder (cached) · BM25 · FAISS store · hybrid retri
 app/agent        NVIDIA chat client (retry/backoff/fallback/rate limit) · tools · parser · agent loop
 app/guardrails   grounding verifier · confidence + human review
 app/pipeline.py  end-to-end orchestration · app/main.py FastAPI · cli.py
+app/demo_api.py  demo UI routes (trace, cases, metrics) · app/demo_metrics.py
+web/             demo UI: index.html · styles.css · app.js · fonts/
 corpus/ data/    synthetic notes + guidelines · mock ICD/HCC table · mock pharmacy claims
 prompts/         system_v1.md · system_v2.md · CHANGELOG.md
 eval/            cases.yaml · run_eval.py · judge.py · results_*.md
@@ -786,7 +812,7 @@ Files: [eval/cases.yaml](eval/cases.yaml) (the questions), [eval/run_eval.py](ev
 
 ### 18. The automated tests
 
-A **test** is a small program that runs one piece of the code with a known input and checks the output. **pytest** (Python's standard test runner) runs them all: `pytest -q` → **122 passed in about 9 seconds**, **offline** (no internet, no API key, no cost), so it can run after every change.
+A **test** is a small program that runs one piece of the code with a known input and checks the output. **pytest** (Python's standard test runner) runs them all: `pytest -q` → **138 passed in about 9 seconds**, **offline** (no internet, no API key, no cost), so it can run after every change.
 
 **Two stand-ins replace the parts that call NVIDIA** ([tests/fakes.py](tests/fakes.py)):
 
@@ -812,6 +838,7 @@ Everything else is real: the 9 documents, the code table and pharmacy file, the 
 | test_api.py | 5 | the web interface | `test_query_validation_422`, `test_query_without_index_503`, `test_embedding_outage_returns_503` |
 | test_schemas.py | 5 | answer-format rules | `test_llm_answer_rejects_extra_field` |
 | test_embedder.py | 3 | the locked embedding model | `test_pinned_embedder_never_switches_vector_space` |
+| test_demo.py | 16 | the demo UI's trace, routes and metrics | `test_raw_answer_kept_before_verifier_changes`, `test_demo_overrides_do_not_leak`, `test_session_metrics_counts_and_medians` |
 
 **Written test-first:** most tests were written to fail before the code existed, and every bug found later got a test that reproduced it before the fix (the empty reply, the comma, the code-review findings, the live-demo review gap). **Not covered:** the quality of real AI answers (the eval's job), real meaning-based search (only the one live test), the rate limiter, and speed or concurrency under load.
 
@@ -903,9 +930,10 @@ python cli.py ask "Is CHF supported for P-102?"
 |---|---|---|
 | Live demo | `python demo.py --pause` | AI steps take 3–40 s each on the free service; refusals are instant |
 | One question | `python cli.py ask "Can COPD be coded for P-104?"` | Options: `--json`, `--prompt v1` (old prompt), `--fault-malformed` (fake broken reply), `--fault-tool-timeout` (fake frozen lookup), `--dos 2026-03-14` (visit date) |
+| Demo UI | `python cli.py serve`, then open http://127.0.0.1:8000 | The pipeline stage by stage, clickable `[Cn]` sources, thinking on/off, metrics (see [Demo UI](#demo-ui)) |
 | Web service | `python cli.py serve`, then open http://127.0.0.1:8000/docs | An interactive page: **POST /query → Try it out → Execute**. Also `GET /health` and `POST /ingest`. |
 | Evaluation | `python cli.py eval --prompt v2` | Add `--no-reasoning` (thinking off), `--no-judge` (skip the grader), or `--prompt v1`. Writes `eval/results_*.md`. |
-| Tests | `pytest -q` | 122 offline tests in about 9 s. `pytest -m live -q` adds the one real-NVIDIA test. |
+| Tests | `pytest -q` | 138 offline tests in about 9 s. `pytest -m live -q` adds the one real-NVIDIA test. |
 | First build (v1) | the `v1` branch | Check it out, copy your `.env` into it, run `python cli.py ingest`, then the same commands (v1 is its default prompt) |
 | Watch | [deliverables/Walkthrough_Video.mp4](deliverables/Walkthrough_Video.mp4) | The 7-minute narrated walkthrough |
 
@@ -956,6 +984,7 @@ flowchart LR
 |---|---|---|
 | `python cli.py ingest` | `cli.py` → `ingest()` | `app/factory.py` → `run_ingest()` |
 | `python cli.py ask "…"` | `cli.py` → `ask()` | `build_pipeline()` → `Pipeline.query()` → `app/render.py` → `print_response()` (or JSON with `--json`) |
+| `python cli.py serve`, then the demo UI at `/` | `app/main.py` serves `web/index.html`; `web/app.js` calls `app/demo_api.py` | `POST /demo/query` → `Pipeline.variant()` (per-request copy with the overrides) → `Pipeline.run()`, which returns the answer and a `PipelineTrace` |
 | `python cli.py serve`, then `POST /query` | `cli.py` → `serve()` starts **uvicorn** (the web server) with `app/main.py` → `create_app()` | `query()` builds the pipeline once on first use with `build_pipeline()`, then calls `Pipeline.query()` |
 | `python demo.py` | `demo.py` → `main()` | runs `python cli.py ask …` as a separate process for each of the 10 steps |
 | `python cli.py eval` | `cli.py` → `eval_cmd()` | `eval/run_eval.py` → `run_eval()` |
