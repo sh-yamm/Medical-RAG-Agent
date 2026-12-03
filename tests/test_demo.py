@@ -113,3 +113,120 @@ def test_confidence_components_match_score():
     comp = confidence_components(r, out, 1, "medium")
     assert set(comp) == {"retrieval_match", "meat_coverage", "verifier_clean", "no_repair", "self_rating"}
     assert round(sum(v["value"] * v["weight"] for v in comp.values()), 3) == score_confidence(r, out, 1, "medium").score
+
+
+# ---------------- Task 2: /demo router and metrics ----------------
+import json  # noqa: E402
+from datetime import datetime, timezone  # noqa: E402
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.demo_metrics import eval_metrics, session_metrics  # noqa: E402
+from app.main import create_app  # noqa: E402
+
+
+@pytest.fixture
+def demo_client(store, tmp_path):
+    p, _ = make(store, [], tmp_path)
+    return TestClient(create_app(pipeline_factory=lambda: p, settings=p.s)), p
+
+
+def test_demo_query_returns_response_and_trace(demo_client):
+    c, p = demo_client
+    p.client = ScriptedChatClient(supported_script(p))
+    r = c.post("/demo/query", json={"query": Q})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["response"]["status"] == "supported"
+    assert [x["label"] for x in body["trace"]["chunks"]] == ["C1", "C2", "C3", "C4", "C5", "C6"]
+    assert body["trace"]["raw_answer"]["conditions"][0]["icd10_code"] == "I50.22"
+
+
+def test_demo_overrides_do_not_leak(demo_client):
+    c, p = demo_client
+    r1 = c.post("/demo/query", json={"query": "Is CHF supported for P-999?", "reasoning": False,
+                                     "fault_malformed": True, "fault_tool_timeout": True, "prompt_version": "v1"})
+    s1 = r1.json()["trace"]["settings"]
+    assert s1 == {"prompt_version": "v1", "reasoning": False, "fault_malformed": True, "fault_tool_timeout": True}
+    assert p.s.llm_reasoning is True and p.s.fault_malformed_json is False and not p.tools.fault_timeout
+    s2 = c.post("/demo/query", json={"query": "Is CHF supported for P-999?"}).json()["trace"]["settings"]
+    assert s2 == {"prompt_version": "v2", "reasoning": True, "fault_malformed": False, "fault_tool_timeout": False}
+
+
+def test_demo_query_validation_and_no_index(demo_client):
+    c, _ = demo_client
+    assert c.post("/demo/query", json={"query": ""}).status_code == 422
+    assert c.post("/demo/query", json={"query": "x", "prompt_version": "v3"}).status_code == 422
+
+    def no_index():
+        raise FileNotFoundError("no index")
+    c2 = TestClient(create_app(pipeline_factory=no_index))
+    r = c2.post("/demo/query", json={"query": "Is CHF supported for P-102?"})
+    assert r.status_code == 503 and "ingest" in r.json()["detail"]
+
+
+def test_demo_cases_lists_eval_questions(demo_client):
+    c, _ = demo_client
+    cases = c.get("/demo/cases").json()
+    assert len(cases) == 10 and cases[0]["id"].startswith("e01") and "P-101" in cases[0]["query"]
+
+
+def test_demo_metrics_endpoint_shape(demo_client):
+    c, _ = demo_client
+    m = c.get("/demo/metrics").json()
+    assert set(m) == {"session", "eval"} and set(m["session"]) == {"all", "since_start"}
+    assert any(run["prompt"] == "v2" for run in m["eval"]["runs"]) and m["eval"]["v1"]["pass_rate"] == 0.5
+
+
+def test_root_serves_page_and_query_unchanged(demo_client):
+    c, _ = demo_client
+    r = c.get("/")
+    assert r.status_code == 200 and "text/html" in r.headers["content-type"]
+    q = c.post("/query", json={"query": "Is CHF supported for P-999?"}).json()
+    assert "trace" not in q and q["status"] == "refused"
+
+
+def _line(ts, **kw):
+    base = {"trace_id": "t", "query": "q", "status": "supported", "violations": [], "llm_called": True,
+            "latency_ms": {"agent": 1000, "total": 1010}, "tokens_in": 100, "tokens_out": 50, "reasoning_tokens": 10,
+            "est_cost_usd": 0.001, "fallback_used": False, "repair_attempts": 0, "ts": ts}
+    base.update(kw)
+    return json.dumps(base)
+
+
+def test_session_metrics_counts_and_medians(tmp_path):
+    log = tmp_path / "traces.jsonl"
+    log.write_text("\n".join([
+        _line("2026-12-01T10:00:00+00:00", latency_ms={"agent": 1000}),
+        _line("2026-12-03T10:00:00+00:00", latency_ms={"agent": 3000}, violations=["code_not_from_tool:E11.9"],
+              repair_attempts=1),
+        _line("2026-12-03T11:00:00+00:00", status="refused", llm_called=False, latency_ms={"total": 1},
+              tokens_in=0, tokens_out=0, reasoning_tokens=0, est_cost_usd=0.0),
+        _line("2026-12-03T12:00:00+00:00", status="error_fallback"),
+        "not json",
+    ]), encoding="utf-8")
+    m = session_metrics(log)
+    assert m["questions"] == 4 and m["refused"] == 1 and m["fallbacks"] == 1 and m["llm_answers"] == 3
+    assert m["verifier_corrected"] == 1 and m["repairs"] == 1
+    assert m["ai_ms_median"] == 1000 and m["total_cost_usd"] == pytest.approx(0.003)
+    assert m["status_counts"]["supported"] == 2
+    recent = session_metrics(log, since=datetime(2026, 12, 3, tzinfo=timezone.utc))
+    assert recent["questions"] == 3
+
+
+def test_session_metrics_missing_file_is_zero(tmp_path):
+    m = session_metrics(tmp_path / "nope.jsonl")
+    assert m["questions"] == 0 and m["ai_ms_median"] == 0 and m["total_cost_usd"] == 0
+
+
+def test_eval_metrics_reads_runs_and_v1(tmp_path):
+    (tmp_path / "runs").mkdir()
+    (tmp_path / "runs" / "v2_reasoning-off_run1.json").write_text(
+        json.dumps({"summary": {"pass_rate": 1.0, "est_cost_usd": 0.012}, "rows": []}), encoding="utf-8")
+    (tmp_path / "results_v1.md").write_text(
+        "# x\n\n## Summary\n\n| metric | value |\n|---|---|\n| pass_rate | 50% |\n| repairs | 12 |\n", encoding="utf-8")
+    m = eval_metrics(tmp_path)
+    assert m["runs"] == [{"name": "v2_reasoning-off_run1", "prompt": "v2", "reasoning": "off", "run": 1,
+                          "summary": {"pass_rate": 1.0, "est_cost_usd": 0.012}}]
+    assert m["v1"] == {"pass_rate": 0.5, "repairs": 12}
+    assert eval_metrics(tmp_path / "missing") == {"runs": [], "v1": {}}
