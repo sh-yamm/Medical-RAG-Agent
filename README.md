@@ -188,7 +188,7 @@ flowchart TD
         KW --> RRF
         RRF --> GATE{{"Gate 1: is anything retrieved close enough<br/>to the question (similarity at least 0.22)?<br/>And if it asks about a chart, was a patient named?"}}:::py
         GATE -->|no| REF
-        GATE -->|yes| CTX["Build the AI's reading material:<br/>chunks C1 to C6 with their labels,<br/>capped at 3,000 tokens (word pieces)"]:::py
+        GATE -->|yes| CTX["Build the AI's reading material:<br/>chunks C1 to C6 with their labels"]:::py
         CTX --> LLM["AI reads the chunks and writes the answer<br/>Nemotron Super 120B (backup: Lightning 30B)<br/>may ask for tools, up to 4 rounds"]:::ai
         LLM -->|asks for a tool| TOOLS["Tools run as plain Python:<br/>lookup_icd10_hcc finds the diagnosis code + HCC;<br/>check_medication_history checks pharmacy pickups<br/>(3 s limit, 1 retry, failures returned as data)"]:::py
         TOOLS -->|tool result goes back to the AI| LLM
@@ -465,7 +465,7 @@ Code: [app/agent/loop.py](app/agent/loop.py), [app/agent/tools.py](app/agent/too
 [C4] (chunk_id=G-MEAT#what-does-not-count-as-support-0 | guideline | guideline | section: What does not count as support)
 A condition that appears only in a problem list or past medical history ... is generally not supported ...
 ```
-Each label line tells the AI the name to cite (`[C1]`), whether the block is patient evidence (`chart_note`) or a rulebook (`guideline`), the visit date, the visit type and the section. There is a **budget of 3,000 tokens** (a token is a word-piece; about 1,000 tokens ≈ 750 words): if the blocks exceed it, the lowest-ranked are dropped and **named in `missing_information`**, never silently. The first block is always kept. Here the six blocks came to 278 words, so nothing was dropped.
+Each label line tells the AI the name to cite (`[C1]`), whether the block is patient evidence (`chart_note`) or a rulebook (`guideline`), the visit date, the visit type and the section.
 
 **Step 2: two messages go to the AI.** AI chat services take a list of **messages**, each with a role:
 
@@ -698,7 +698,7 @@ Code: [app/pipeline.py](app/pipeline.py) (assembly) and [app/telemetry.py](app/t
 1. Run the verifier and time it.
 2. Compute confidence and the human-review decision.
 3. Build the citations: every chunk the answer or its MEAT lists point to, duplicates removed, order kept. Each has `id` (C3), `chunk_id` (`P-102#assessment-and-plan-0`), `doc_id` (P-102) and a quote: the AI's verified quote for that chunk, or else the first 160 characters of the chunk.
-4. Build "what's missing": the AI's own list, plus a line naming any chunks dropped by the 3,000-token limit.
+4. Build "what's missing": the AI's own list.
 5. Collect every tool call, the AI's plus any the verifier made itself.
 6. Attach `meta` (data about the answer). Real P-102 values: `trace_id` 66559e841197 (links the answer to its log line); `prompt_version` v2; `model` Nemotron Super 120B, `fallback_used` false; tokens 4,209 in, 1,270 out (766 of them thinking); `latency_ms` retrieve 0 (the question's numbers were cached), AI **15,364**, verify 1, total 15,367; `est_cost_usd` $0.0024; `repair_attempts` 0; `escalated` false; `parse_errors` none.
 
@@ -1054,7 +1054,7 @@ Everything starts at **`app/pipeline.py` → `Pipeline.query(req)`**. `req` is a
    - `rrf()` merges them; the best 6 become `ScoredChunk`s labelled C1–C6
    - Gate 1 checks (off-topic, patient required, low similarity) set `gate_passed` and `gate_reason` in the `RetrievalResult`
 2. **Refusal exit:** if the gate failed → `_refusal()` builds the `refused` answer. No AI call.
-3. **Context:** **`app/agent/loop.py` → `format_context()`** turns the 6 chunks into labelled blocks within 3,000 tokens and lists any it dropped.
+3. **Context:** **`app/agent/loop.py` → `format_context()`** turns the 6 chunks into labelled blocks.
 4. **AI step:** `_run_agent()` loads the prompt with **`app/prompts.py` → `load_prompt()`** (`prompts/system_v2.md`), then calls **`loop.py` → `run_agent()`**:
    - builds the `messages` list (system + `CONTEXT … QUESTION …`)
    - each turn: `call()` → **`NvidiaChatClient.chat()`** → `_with_retries()` → `_once()` (rate limiter `_TokenBucket.acquire()`, then NVIDIA's chat API with `TOOL_SPECS` and `tool_choice="auto"`)
