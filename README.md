@@ -86,7 +86,7 @@ for a Windows terminal (PowerShell); on macOS or Linux use `cp` instead of `copy
 
 **First time only:**
 ```powershell
-cd D:aapid                       # the project folder
+cd D:\raapid                       # the project folder
 pip install -r requirements.txt    # install the Python libraries
 copy .env.example .env             # create the settings file (do not re-run later: it overwrites your key)
 notepad .env                       # paste your key after NVIDIA_API_KEY=, save, close
@@ -95,7 +95,7 @@ python cli.py ingest               # build the search index from the 9 documents
 
 **Every time:**
 ```powershell
-cd D:aapid
+cd D:\raapid
 python cli.py serve                # starts the server; leave this window open
 ```
 Then open **http://127.0.0.1:8000** in a browser (Chrome, Edge, Firefox or Safari).
