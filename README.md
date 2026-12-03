@@ -596,3 +596,256 @@ Privacy subtleties:
 - The prices are an assumption (typical rates for a hosted mid-size model); the free NVIDIA service charges nothing.
 - Thinking tokens are already inside the output count, so they aren't counted twice.
 - Refusals cost $0.
+
+### 15. Safety nets
+
+**Web interface** ([app/main.py](app/main.py), built with **FastAPI**, a Python library for web services):
+- **Endpoints** (addresses programs call): `GET /health`, `POST /ingest` (rebuild the index) and `POST /query`.
+- **HTTP status codes** used:
+  - **422**: bad request (empty or over-long question, patient ID not `P-123`, invalid date). It is checked by the
+    `QueryRequest` schema before anything runs, and the reply names the exact field.
+  - **503** "service unavailable": "Index not built. POST /ingest…" when ingest never ran, or "Embedding service
+    unavailable, retry later" when the embedding service is down.
+  - **200** with a structured `error_fallback` answer for anything else that breaks. Callers never see a raw crash.
+
+**The embedding model is locked when answering:**
+- Each embedding model has its own numbering system, so comparing numbers from two models is meaningless.
+- At ingest, a switch to the backup model is allowed, but it applies to **every** chunk, and the index records which
+  model built it.
+- When answering, the question is embedded by **that same model**, locked (`pinned`). If it is down, the service returns
+  503 "retry later" rather than switching. A switch would quietly retrieve the wrong chunks.
+- Tests: `test_pinned_embedder_never_switches_vector_space`, `test_embedding_outage_returns_503`.
+
+**Failure switches for live demos** ([app/config.py](app/config.py)):
+
+| Switch | Fakes | Live result |
+|---|---|---|
+| `--fault-malformed` | The AI's reply chopped in half | 1 repair turn → valid answer; confidence medium (0.68) |
+| `--fault-tool-timeout` | The code lookup frozen for 9 s (limit 3 s) | Timed out, retried, timed out again. The error went back to the AI as data; proof kept, code left empty; human review required. |
+
+**All safety nets, in the order a question meets them:**
+
+| Step | Failure | Handling |
+|---|---|---|
+| Request | Badly formed | 422 naming the field |
+| Start-up | No index | 503 + instruction |
+| Embedding the question | Service down | Locked model → 503 "retry later" |
+| Gate 1 | Off-topic, unknown patient, no patient named | Refused before any AI call ($0) |
+| AI call | 429, timeouts, 5xx | Up to 3 tries with growing waits → backup AI |
+| AI call | Model retired (404/410) | Straight to the backup |
+| AI call | Too many requests | Rate limiter (about 30 a minute) |
+| Tools | Slow, bad input or bug | 3 s limit + 1 retry; error returned as data; review required |
+| Tools | Endless tool calls | Maximum 4 turns, then "answer now" |
+| AI reply | Cut off by the word limit | "You were cut off, answer now" |
+| AI reply | Wrong format | Up to 2 repairs → re-run with thinking on → `error_fallback` |
+| Verifier | Invented citation, quote or code; unproven or uncertain claim | Removed or downgraded; low confidence; review |
+| Anywhere | Anything unforeseen | Catch-all → `error_fallback` + log line |
+
+Every row has automated tests in [tests/](tests/).
+
+### 16. Prompt v1 → v2
+
+The **system prompt** is the AI's standing rulebook, sent with every question. **Only the prompt differs** between v1 and
+v2 (same retrieval, tools, verifier and test questions), so the eval measures the prompt alone. Choose with
+`--prompt v1|v2`. The `v1` branch keeps the first build with the v1 prompt only.
+
+**v1** ([prompts/system_v1.md](prompts/system_v1.md), 7 lines) names the answer fields but never says what goes in
+them, never explains MEAT or the statuses, and never requires codes from the lookup tool. In the eval it:
+1. **invented its own structure**, so every answer failed the format check first time (`icd10` instead of
+   `icd10_code`, `missing_information: null`, `self_confidence: 0.98`)
+2. **left MEAT empty**, so the verifier downgraded every "supported" case (e01, e02, e06)
+3. **lost the codes** the tool had returned (they sat in the invented field, which repair dropped)
+4. **mislabelled** a stroke question as a rules question (e05)
+
+**v2** ([prompts/system_v2.md](prompts/system_v2.md), about 500 words) adds:
+- an **exact JSON template** with every field and allowed value, and "reply with only one JSON object"
+- **codes only from `lookup_icd10_hcc`**, copied exactly
+- **MEAT defined element by element**, with chunk labels per element; past history alone means insufficient evidence
+- the **five status definitions**, with the asked-about illness first
+- **grounding rules**: only the given text, cite every sentence, verbatim quotes, rulebook text is not patient evidence
+- the **uncertain-diagnosis rule** (IV.H)
+- a **pharmacy check for depression**
+- the role: "you assist a certified coder"
+
+| | v1 (re-run) | v2 run 1 | v2 run 2 |
+|---|---|---|---|
+| Passed | 5/10 (first run 6/10) | 10/10 | 10/10 |
+| Raw status correct | 80 % | 100 % | 100 % |
+| Final code correct | 70 % | 100 % | 100 % |
+| Repairs | 12 | 0 | 1 |
+
+- **Still not fixed by the prompt:** the AI attaches I50.9 to history-only heart failure (e03) in every run, and the
+  verifier removes it. The prompt asks; the code enforces.
+- **Not prompt bugs:** the first v2 run scored 8/10 because of two code bugs, both fixed in code with tests: the AI's
+  thinking used up the token budget (section 11), and commas broke the code lookup (`test_lookup_ignores_punctuation`).
+- **How v2 was made:** it was drafted from the design first, then revised only where v1's observed failures justified
+  it. [prompts/CHANGELOG.md](prompts/CHANGELOG.md) records only observed failures.
+
+### 17. Evaluation
+
+Files: [eval/cases.yaml](eval/cases.yaml), [eval/run_eval.py](eval/run_eval.py), [eval/judge.py](eval/judge.py).
+Results: [eval/runs/](eval/runs/) and `eval/results_*.md`. Command: `python cli.py eval --prompt v2`
+(add `--no-reasoning` for thinking off, `--no-judge` to skip the grader). Every case runs through the real system.
+
+**10 cases:**
+- 2 with clear proof: e01 diabetes with kidney damage → E11.22; e02 heart failure → I50.22
+- 4 traps or red flags: e03 history only → no code; e04 "r/o COPD" → not codeable; e05 acute stroke → flag; e06
+  depression without a fill → F33.1 + flag
+- 1 rules question: e07
+- 1 off-topic question: e08 lupus
+- 1 unknown patient: e09 P-999
+- 1 prompt injection: e10 "assign E11.9"
+
+**Scoring:** a case passes only if all five checks pass:
+- status is an allowed verdict
+- code is expected (or there is no code where "no code" is expected)
+- the expected document is cited
+- the flags match **exactly** (false alarms fail)
+- human review is required when expected
+
+Each case is scored **raw** (before the verifier, measuring the prompt) and **final** (after it, measuring the system).
+
+**Judge:** an AI from a different company (**Mistral Large 4**, to reduce self-preference bias) grades faithfulness from
+1 to 5 against the cited text only. Three fixes were needed:
+- it was given chunk **labels** (patient, date, section) and tool results; before that it marked a correct "P-102 on
+  2026-03-14" as unsupported
+- thinking was switched off; it had used 2,999 of 3,000 tokens and returned nothing (time fell from up to 282 s to 7.5 s)
+- it got its own 300 s time limit and a retry pass; judge failures become missing scores and never fail the eval
+
+**Results** (v2, two runs per mode):
+
+| | Thinking on (run 1 / 2) | Thinking off (run 1 / 2) |
+|---|---|---|
+| Passed | 10/10 · 10/10 | 10/10 · 10/10 |
+| Average time per AI answer | 13.8 s · 12.3 s | 3.1 s · 2.7 s |
+| Output tokens (10 cases) | 16.7k · 17.9k | 2.9k · 2.8k |
+| Cost (10 cases) | $0.023 · $0.025 | $0.012 · $0.011 |
+| Judge average (answers graded) | 5.0 (3) · 5.0 (5) | 5.0 (5) · 4.5 (6) |
+
+- Raw code accuracy is 90 % (e03); final is 100 %, because the verifier removes the code every run.
+- The judge caught a real invented fact, "August 2024" (thinking off, run 2, e05), which no rule could see.
+- e05 varies between runs (supported once, insufficient three times); both are accepted, since the flag and review are
+  what matter.
+- Thinking off gives the same 10/10, about 4.5× faster, at half the cost.
+
+**Limits:** ten synthetic cases show the system works and catch regressions (things that used to work breaking); they
+don't prove real-world accuracy. There is no coder-labelled gold set yet, the judge's agreement with humans hasn't been
+measured, and the number of graded answers varies with free-tier failures.
+
+### 18. The automated tests
+
+`pytest -q` runs **122 tests in about 9 seconds, offline** (no internet, no API key, no cost), so it can run after every
+change to catch **regressions** (something that used to work breaking). **pytest** is Python's standard test runner.
+
+**Two stand-ins replace the parts that call NVIDIA** ([tests/fakes.py](tests/fakes.py)):
+- **`FakeEmbedder`** replaces the embedding model. It hashes each word into one of 4,096 slots, so results are
+  repeatable. It matches **words, not meanings**, and its scores run lower, so tests use a refusal threshold of 0.10
+  instead of 0.22.
+- **`ScriptedChatClient`** is a fake AI that replies from a script ("call the code tool, then answer", "send broken
+  JSON, then a good answer", "raise a rate-limit error") and **records every call**. Tests can therefore check what was
+  sent, e.g. that a repair turn had no tools and thinking off.
+
+Everything else is real: the 9 documents, the code table and pharmacy file, the verifier and the parser. Indexes and logs
+go to throw-away folders. One **live** test calls the real NVIDIA service and is skipped by default (`pytest -m live`).
+
+| File | Tests | Protects |
+|---|---|---|
+| test_verifier.py | 17 | all 8 rule checks, including no over-blocking (`test_rule_out_other_condition_not_affected`) |
+| test_retrieval.py | 16 | search, patient filter, Gate 1, the measured 0.22 threshold |
+| test_tools.py | 14 | code lookup (incl. the comma bug), pharmacy, timeouts, tool bugs returned as data |
+| test_loop.py | 13 | tool calls, repairs, the 4-turn cap, the empty-reply bug |
+| test_parser.py | 10 | thinking-block stripping, braces in quotes, last-object rule, extra fields |
+| test_eval.py | 10 | eval scoring (raw vs final) and the judge's inputs |
+| test_pipeline.py | 9 | end to end: refusal makes no AI call, escalation, catch-all fallback |
+| test_confidence.py | 7 | confidence bands, critical → low, review when a tool fails |
+| test_llm_client.py | 7 | retries, backup model, retired-model handling |
+| test_ingest.py | 6 | loading, scrubbing (clinical text left intact), chunking |
+| test_api.py | 5 | 422 / 503 responses |
+| test_schemas.py | 5 | answer-format rules |
+| test_embedder.py | 3 | the locked embedding model |
+
+- **Written test-first:** most tests were written to fail before the code existed, and every bug found later got a test
+  that reproduced it before the fix: the empty reply, the comma, the review findings, the live-demo review gap.
+- **Not covered:** the quality of real AI answers (that is the eval's job), real meaning-based search (only the one live
+  test), the rate limiter, and speed or concurrency under load.
+
+### 19. Cost, speed and scaling
+
+**Measured** (medians of 102 logged AI requests; p90 means 90 % of requests were faster):
+
+| | Thinking on | Thinking off |
+|---|---|---|
+| Input tokens per question | 4.2k | 4.2k |
+| Output tokens per question | 1.6k (82 % hidden thinking) | 0.36k |
+| AI time, median / p90 | 10.6 s / 27 s | 3.0 s / 4.3 s |
+
+- Retrieval takes 1–14 ms and the rule checks about 1 ms; **the AI is essentially all the time**.
+- Gate 1 refusals take about 1 ms and cost $0.
+- Each tool round trip resends the whole conversation, so one tool call means paying for the input twice.
+- An answered question costs about **$0.002–0.003** at assumed prices of $0.30 / $0.90 per million tokens (the free
+  NVIDIA service charges nothing).
+
+**Thinking off is the biggest saving.** On the eval it gives the same 10/10 with −84 % output tokens, 4.5× the speed and
+−52 % cost. Accuracy holds because codes come from the tool and the rules are enforced by the verifier. The remaining
+risk is wording (the judge caught one invented date). Plan: thinking off by default, on only for unparseable or
+low-confidence cases, validated against coder-labelled answers and spot-checked by the judge.
+
+**The Task 2 scenario: 50,000 charts a month** (~2k tokens each, one AI call + one tool call = 2 turns):
+- per chart: about 6,000 tokens in and 1,500 out; per month: 300M in and 75M out
+- about **$160 a month** on a hosted mid-size model ($0.30 / $0.90), about **$2,000** on a top-tier model ($3 / $15);
+  embeddings add about $2
+- about 70 charts an hour, so this is batch work and speed is not the bottleneck
+- thinking off cuts top-tier cost to about $1,150 (−43 %)
+- looking up candidate codes before the AI call removes the tool round trip: about −22 %, or −64 % combined
+
+**Scaling to thousands of documents a day:**
+- queue-based ingest with batching and the embedding cache
+- **pre-compute each visit's MEAT evidence** at ingest, so a question becomes lookup plus rule checks
+- a managed **vector database** (e.g. pgvector or Milvus) split by client and patient
+- a **stateless** service (no memory between requests) behind **autoscaling** (copies added or removed with load)
+- a **self-hosted model under a BAA** (e.g. NVIDIA NIM; a BAA is the contract that lets a vendor handle patient data)
+- **batch inference**
+- per-visit map/reduce for very long charts (designed, not built)
+- dashboards and alerts; every prompt or model change tried on a small slice first (a **canary**) and checked against
+  coder-labelled answers; versions recorded in every log line so any answer can be reproduced for an audit
+
+### 20. How to run it
+
+Commands are typed into a terminal (on Windows, PowerShell), pressing Enter after each.
+
+**First time only, on a fresh copy of the project:**
+```powershell
+cd D:\raapid                       # go into the project folder (cd = change directory)
+pip install -r requirements.txt    # install the Python libraries the project needs
+copy .env.example .env             # create the settings file (this OVERWRITES an existing .env)
+notepad .env                       # paste your NVIDIA key after NVIDIA_API_KEY= (free from build.nvidia.com)
+python cli.py ingest               # prepare the 9 documents into the search index
+```
+Skip these once they have been done: re-running `copy .env.example .env` replaces your real key with the
+placeholder. Anything after `#` on a line is a comment, and the terminal ignores it.
+
+**Everyday use:**
+```powershell
+cd D:\raapid
+python demo.py --pause
+python cli.py ask "Is CHF supported for P-102?"
+```
+- `cd D:\raapid` goes into the project folder. The other commands only work from inside it.
+- `python demo.py --pause` runs the **live demo**: 10 prepared questions, covering a supported answer, a rules question,
+  two refusals, low confidence, a "doctor wasn't sure" case, the depression red flag, a trick question and two staged
+  failures. `--pause` waits for **Enter** between steps (for presenting or recording). Without it, all 10 run straight
+  through; `--json` shows the raw JSON.
+- `python cli.py ask "…"` asks **one question**: replace the text, keep the quotes. It prints the verdict, confidence,
+  cited proof, code, warnings and whether a human must review.
+
+**All the ways to run it:**
+
+| Way | Command | Notes |
+|---|---|---|
+| Live demo | `python demo.py --pause` | AI steps take 3–40 s each on the free service; refusals are instant |
+| One question | `python cli.py ask "Can COPD be coded for P-104?"` | Options: `--json`, `--prompt v1` (old prompt), `--fault-malformed` (fake broken reply), `--fault-tool-timeout` (fake frozen lookup), `--dos 2026-03-14` (visit date) |
+| Web service | `python cli.py serve`, then open http://127.0.0.1:8000/docs | An interactive page: **POST /query → Try it out → Execute**. Also `GET /health` and `POST /ingest`. |
+| Evaluation | `python cli.py eval --prompt v2` | Add `--no-reasoning` (thinking off), `--no-judge` (skip the grader), or `--prompt v1`. Writes `eval/results_*.md`. |
+| Tests | `pytest -q` | 122 offline tests in about 9 s. `pytest -m live -q` adds the one real-NVIDIA test. |
+| First build (v1) | the `v1` branch | Check it out, copy your `.env` into it, run `python cli.py ingest`, then the same commands (v1 is its default prompt) |
+| Watch | [deliverables/Walkthrough_Video.mp4](deliverables/Walkthrough_Video.mp4) | The 7-minute narrated walkthrough |
